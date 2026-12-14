@@ -1,0 +1,14 @@
+{
+  "writerEpoch": 1,
+  "chromaMcpVersion": "0.2.6",
+  "chromadbVersion": "1.5.9",
+  "depOverrides": [
+    "onnxruntime>=1.20",
+    "protobuf<7",
+    "chromadb==1.5.9",
+    "pydantic<2.14"
+  ],
+  "clientType": "persistent",
+  "claudeMemVersion": "17.4.1",
+  "updatedAt": "2026-12-14T06:24:56.127Z"
+}
