@@ -9,4 +9,9 @@ Blender builds the characters, three.js animates them, and `render.cjs` records 
    `web/stage.js` provides the sky, grass, lights, shadows, `ctx.character(url)` and `ctx.caption(text)`. Copy `web/shots/demo.js` to start.
 3. **Video:** `node render.cjs web/shots/<name>.js out/<name>.mp4` (vertical 1080x1920, 30 fps; `--size 1920x1080` for wide, `--snap 2.5` for a single still).
 
+**Film look (matches the "In this town" reference channels):** `ctx.look('golden')` lighting, `ctx.dof(focus, blur)` background blur,
+`rig.face('smile'|'neutral'|'worried'|'shocked'|'sad'|'angry')` expressions, `rig.walk(phase, amount)`, `ctx.captionWords(words, t, offset)` one-word captions.
+Sets: `blender -b --python blender/set_street.py -- assets/street.glb`. Voice: write `shots/<name>/script.json`, run the kit's `tts_kokoro.py am_puck 1.1`
+and `words.py` there, then set `audio` in the shot. See `web/shots/sleep.js` for a full example (4 s takes about 4 minutes to record).
+
 Needs: `apt-get install blender python3-numpy`, then `npm install` in this folder (three.js). Playwright and Chromium are already in the cloud workspace.

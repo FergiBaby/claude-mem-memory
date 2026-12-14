@@ -1,7 +1,11 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}
-#cap{position:fixed;left:0;right:0;top:14%;text-align:center;font:900 92px/1.05 Arial Black,Arial,sans-serif;color:#fff;
--webkit-text-stroke:10px #000;paint-order:stroke fill;letter-spacing:1px;pointer-events:none}</style>
+<style>
+@font-face{font-family:Cap;src:url(/web/fonts/montserrat-latin-800-normal.woff2) format('woff2');font-weight:800}
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+#cap{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none}
+#cap span{display:inline-block;font:800 118px/1 Cap,Arial Black,sans-serif;color:#fff;letter-spacing:1px;
+-webkit-text-stroke:16px #000;paint-order:stroke fill;filter:drop-shadow(0 7px 0 rgba(0,0,0,.45))}
+</style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
-</head><body><div id="cap"></div><script type="module" src="/web/stage.js"></script></body></html>
+</head><body><div id="cap"><span></span></div><script type="module" src="/web/stage.js"></script></body></html>
