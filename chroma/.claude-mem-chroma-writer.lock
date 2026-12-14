@@ -1,9 +1,0 @@
-{
-  "pid": 1160,
-  "ownerId": "1160:1797229415358:313w1bod6gg",
-  "dataDir": "/root/.claude-mem/chroma",
-  "acquiredAt": "2026-12-14T06:24:55.004Z",
-  "startToken": "53097",
-  "processName": "bun",
-  "lockToken": "1796f81b-55b1-49b8-9d61-5e66675548b6"
-}
