@@ -41,13 +41,13 @@ Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, n
 scene.add(hemi, sun, sun.target);
 
 const LOOKS = {
-  golden: { top: '#5d9fe8', horizon: '#ffd39a', fog: '#f1cf9e', sunColor: '#ffcf8a', sun: 4.2, sunDir: [-0.6, 0.5, 0.62], hemi: 0.7 },
+  golden: { top: '#86b8ea', horizon: '#ffd97a', fog: '#f5d78e', sunColor: '#ffd08a', sun: 4.6, sunDir: [-0.6, 0.55, 0.58], hemi: 0.85 },
   day: { top: '#5aa6ee', horizon: '#cfe9ff', fog: '#cfe9ff', sunColor: '#fff4e0', sun: 2.8, sunDir: [-0.4, 0.8, 0.45], hemi: 1.2 },
 };
 function look(name) {
   const L = LOOKS[name];
   scene.background = sky(L.top, L.horizon);
-  scene.fog = new THREE.Fog(L.fog, 60, 190);
+  scene.fog = new THREE.Fog(L.fog, 90, 420);
   sun.color.set(L.sunColor); sun.intensity = L.sun; hemi.intensity = L.hemi;
   ctx.sunDir = new THREE.Vector3(...L.sunDir).normalize();
 }
@@ -67,58 +67,86 @@ composer.addPass(new OutputPass());
 function dof(focus, blur) { bokeh.uniforms.focus.value = focus; bokeh.uniforms.aperture.value = blur * 0.025; }
 
 const loader = new GLTFLoader();
-async function load(url) {
+const setBoxes = []; // static set pieces, for the clipping check
+// a mesh's own box, without its children
+const ownBox = o => { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); };
+async function load(url, { scale = 1, set = false } = {}) {
   const g = (await loader.loadAsync(url)).scene;
+  g.scale.setScalar(scale);
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g);
+  if (set) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) setBoxes.push(ownBox(o)); }); }
   return g;
 }
 
 // ---- Faces: drawn on a canvas, wrapped round the front of the cylinder head ----
+// Each expression is a set of numbers, so changes blend smoothly instead of popping.
 const FW = 600, FH = 386; // canvas matches the face area's real proportions
-function drawFace(g, e) {
+const FACES = {        // eye open, eye size, brow tilt, brow show, mouth curve, mouth open, tear
+  smile:   [1, 1, 0, 0, 1, 0, 0],
+  neutral: [1, 1, 0, 0, 0, 0, 0],
+  worried: [1, 1, 14, 1, -0.45, 0, 0],
+  shocked: [1, 1.3, -6, 1, 0, 1, 0],
+  sad:     [0.85, 1, 14, 1, -1, 0, 1],
+  angry:   [1, 1, -16, 1, -0.6, 0, 0],
+  sleepy:  [0.18, 1, 5, 0.6, 0.1, 0, 0],
+  yawn:    [0.08, 1, 8, 0.7, 0, 0.85, 0],
+  asleep:  [0, 1, 0, 0, 0.15, 0, 0],
+};
+function drawFace(g, [open, size, tilt, browA, curve, mouth, tear], lashes) {
   g.clearRect(0, 0, FW, FH);
-  g.fillStyle = g.strokeStyle = '#161616'; g.lineCap = 'round';
-  const eye = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x + rx * 0.3, y - ry * 0.4, rx * 0.32, rx * 0.32, 0, 0, 7); g.fill(); g.fillStyle = '#161616'; };
-  const big = e === 'shocked' ? 1.35 : 1;
-  const ey = e === 'shocked' ? 150 : 160;
-  eye(220, ey, 26 * big, 44 * big); eye(380, ey, 26 * big, 44 * big);
-  g.lineWidth = 16;
-  const brow = (x, tilt) => { g.beginPath(); g.moveTo(x - 38, 82 + tilt); g.lineTo(x + 38, 82 - tilt); g.stroke(); };
-  if (e === 'worried' || e === 'sad') { brow(220, 14); brow(380, -14); }
-  if (e === 'angry') { brow(220, -16); brow(380, 16); }
-  if (e === 'shocked') { brow(220, -6); brow(380, 6); }
-  g.lineWidth = 15;
-  g.beginPath();
-  if (e === 'smile') g.arc(300, 225, 78, 0.18 * Math.PI, 0.82 * Math.PI);
-  else if (e === 'shocked') { g.ellipse(300, 288, 34, 44, 0, 0, 7); g.fill(); }
-  else if (e === 'worried') { g.moveTo(246, 292); g.bezierCurveTo(272, 270, 300, 300, 326, 280); g.lineTo(354, 290); }
-  else if (e === 'sad') g.arc(300, 330, 60, 1.2 * Math.PI, 1.8 * Math.PI);
-  else g.moveTo(262, 286), g.lineTo(338, 286); // neutral
-  g.stroke();
-  if (e === 'sad') { g.fillStyle = '#6cc6ff'; g.beginPath(); g.ellipse(390, 230, 12, 20, 0, 0, 7); g.fill(); }
+  g.fillStyle = g.strokeStyle = '#161616'; g.lineCap = 'round'; g.lineJoin = 'round';
+  const ey = 165 - (size - 1) * 30;
+  for (const [x, side] of [[205, -1], [395, 1]]) {
+    const rx = 33 * size, ry = 58 * size * open;
+    if (ry > 5) {
+      g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x + rx * 0.3, ey - ry * 0.42, rx * 0.3, Math.min(rx * 0.3, ry * 0.35), 0, 0, 7); g.fill(); g.fillStyle = '#161616';
+    } else { g.lineWidth = 11; g.beginPath(); g.arc(x, ey + 6, rx * 1.05, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); } // closed eye
+    if (lashes) { g.lineWidth = 7; for (let i = 0; i < 3; i++) { const a = -0.25 - i * 0.28;
+      const px = x + side * rx * 0.9 * Math.cos(a), py = ey - Math.max(ry, 8) * 0.9 * Math.sin(-a);
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + side * 16 * Math.cos(a), py - 16 * Math.sin(-a)); g.stroke(); } }
+    if (browA > 0.02) { g.globalAlpha = browA; g.lineWidth = 16;
+      const ts = -side * tilt; // positive tilt raises the inner ends (worried)
+      g.beginPath(); g.moveTo(x - 40, 70 + ts); g.lineTo(x + 40, 70 - ts); g.stroke(); g.globalAlpha = 1; }
+  }
+  if (mouth > 0.06) { g.beginPath(); g.ellipse(300, 300, 24 + 16 * mouth, 8 + 42 * mouth, 0, 0, 7); g.fill(); }
+  else { g.lineWidth = 15; g.beginPath(); g.moveTo(225, 285 - curve * 24); g.quadraticCurveTo(300, 285 + curve * 70, 375, 285 - curve * 24); g.stroke(); }
+  if (tear > 0.05) { g.globalAlpha = tear; g.fillStyle = '#6cc6ff'; g.beginPath(); g.ellipse(392, 236, 12, 20, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
 }
-function addFace(head) {
+function addFace(head, lashes, seed) {
   head.geometry.computeBoundingBox();
   const bb = head.geometry.boundingBox, r = (bb.max.x - bb.min.x) / 2 + 0.006, cy = (bb.max.y + bb.min.y) / 2;
   const c = document.createElement('canvas'); c.width = FW; c.height = FH;
   const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const arc = 1.9, h = r * arc * FH / FW; // keep the drawing's proportions on the curved surface
+  const arc = 1.5, h = r * arc * FH / FW; // keep the drawing's proportions on the curved surface
   const geo = new THREE.CylinderGeometry(r, r, h, 48, 1, true, -arc / 2, arc);
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }));
-  m.position.y = cy; head.add(m);
-  let cur = null;
-  return e => { if (e !== cur) { cur = e; drawFace(g, e); tex.needsUpdate = true; } };
+  m.position.y = cy; m.userData.decal = true; head.add(m);
+  let target = 'smile', from = FACES.smile, start = -9, lastT = -9, last = '';
+  const now = t => { const k = Math.min(Math.max((t - start) / 0.18, 0), 1), e = k * k * (3 - 2 * k);
+    return FACES[target].map((v, i) => from[i] + (v - from[i]) * e); };
+  // face(name, t): blend to an expression over 0.18 s; eyes blink on their own every few seconds
+  return (name, t) => {
+    if (t - lastT > 0.1 || t < lastT) { target = name; from = FACES[name]; start = -9; } // a jump (a still): no blend
+    else if (name !== target) { from = now(t); target = name; start = t; }
+    lastT = t;
+    const p = now(t), cyc = 3.1 + seed, ph = (t + seed * 1.7) % cyc;
+    if (ph < 0.16) p[0] *= Math.abs(Math.cos(ph / 0.16 * Math.PI)) ** 0.6;   // blink
+    const key = p.map(v => v.toFixed(3)).join();
+    if (key !== last) { last = key; drawFace(g, p, lashes); tex.needsUpdate = true; }
+  };
 }
 
-async function character(url, { scale = 1, face = 'smile' } = {}) {
+let seeds = 0; const chars = [];
+async function character(url, { scale = 1, face = 'smile', lashes = false } = {}) {
   const g = await load(url);
   g.scale.setScalar(scale);
   const part = n => g.getObjectByName(n);
   const rig = { root: g, torso: part('Torso'), head: part('Head'), armL: part('LeftArm'), armR: part('RightArm'), legL: part('LeftLeg'), legR: part('RightLeg') };
-  rig.face = addFace(rig.head); rig.face(face);
+  rig.face = addFace(rig.head, lashes, (seeds++ * 0.83) % 1.3); rig.face(face, 0);
+  chars.push(g);
   const torsoY = rig.torso.position.y;
   // walk cycle: phase in radians, amount 0..1
   rig.walk = (phase, amt = 1) => {
@@ -144,6 +172,17 @@ function captionWords(words, t, offset = 0) {
   caption(cur ? cur.w.replace(/[.,!?;:]+$/, '') : '', cur ? t - cur.s - offset : 0);
 }
 
+// Any body part inside another character, or inside a set piece (more than resting on a floor), is a clip.
+function checkClips() {
+  const parts = chars.map(c => { c.updateMatrixWorld(true); const l = [];
+    c.traverse(o => { if (o.isMesh && !o.userData.decal) l.push([o.name, ownBox(o).expandByScalar(-0.03)]); }); return l; });
+  const hits = [], I = new THREE.Box3();
+  parts.forEach((pa, i) => pa.forEach(([n, b]) => {
+    parts.forEach((pb, j) => { if (j > i) pb.forEach(([m, c]) => { if (b.intersectsBox(c)) hits.push(`char${i}.${n} x char${j}.${m}`); }); });
+    for (const s of setBoxes) if (b.intersectsBox(s)) { I.copy(b).intersect(s); if (I.max.y - I.min.y > 0.08) { hits.push(`char${i}.${n} x set`); break; } }
+  }));
+  return hits;
+}
 const ctx = { THREE, scene, camera, renderer, load, character, caption, captionWords, look, aimSun, dof };
 look('day');
 const shot = await import(new URLSearchParams(location.search).get('shot'));
@@ -151,6 +190,8 @@ await shot.setup(ctx);
 await document.fonts.ready;
 
 window.renderAt = t => { shot.update(t, ctx); composer.render(); };
+window.checkClips = checkClips;
+window.shotUpdate = t => shot.update(t, ctx); // pose only, no drawing (fast checks)
 window.duration = shot.duration || 5;
 window.audio = shot.audio || null;
 window.ready = true;

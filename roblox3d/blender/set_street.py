@@ -66,7 +66,7 @@ def lamp(x, y):
     bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.14, depth=6, location=(x, y, 3))
     bpy.context.object.data.materials.append(mat("#2b2b30", 0.5))
     box((0.3, 1.6, 0.2), (x, y + (0.7 if x < 0 else -0.7) * 0, 6.0), "#2b2b30")
-    box((0.6, 0.6, 0.4), (x + (0.8 if x < 0 else -0.8), y, 5.8), "#fff1c4", emit=2.0, name="LampHead")
+    box((0.6, 0.6, 0.4), (x + (0.8 if x < 0 else -0.8), y, 5.8), "#fff1c4", emit=1.0, name="LampHead")
 
 
 def car(x, y, color):
@@ -107,22 +107,23 @@ for y in range(-140, 140, 6):
     box((0.25, 3, 0.02), (0, y, 0.08), "#f3d34a", bevel=0, rough=0.6)
 for s in (-1, 1):
     box((0.35, 300, 0.3), (s * 5.15, 0, 0.15), "#bdbdbd", bevel=0.04)          # curb
-    box((3.2, 300, 0.22), (s * 6.9, 0, 0.11), "#d9d6cf", bevel=0, rough=0.8)    # sidewalk
+    box((3.2, 300, 0.22), (s * 6.9, 0, 0.11), "#bdb8ae", bevel=0, rough=0.8)    # sidewalk
 
 walls = ["#f3e6c8", "#a8c8e8", "#c9604a", "#b7d0a6", "#f0c7a0", "#e8e8e8", "#d9b3d9"]
 roofs = ["#5a5f6b", "#8a4b3a", "#3f4a5a", "#6b5a4a"]
 doors = ["#7a3b2a", "#2d5a8a", "#2f6b3a", "#c0392b"]
 for i, cy in enumerate(range(-90, 60, 15)):
     for s in (-1, 1):
-        cx = s * 17
+        cx = s * 15.2   # front wall 11.7 from the road centre: a small front yard, like the references
         house(cx, cy + (4 if s > 0 else 0), s, random.choice(walls), random.choice(roofs), random.choice(doors))
         tree(s * 10.5, cy + 7, random.uniform(0.85, 1.15))
-        fence(s * 9.0, s * 13.0, cy - 3)
+        fence(s * 9.0, s * 11.3, cy - 3)
         if i % 2 == 0:
             lamp(s * 8.8, cy + 2)
 cars = ["#e23b3b", "#2f74d0", "#f2c230", "#8e44ad", "#e67e22", "#ecf0f1"]
-for i, cy in enumerate(range(-80, 40, 13)):
-    car(-3.6 if i % 2 else 3.6, cy, cars[i % len(cars)])
+for i, cy in enumerate(range(-110, 40, 9)):   # parked along both kerbs
+    car(-3.6, cy, cars[i % len(cars)])
+    car(3.6, cy + 4, cars[(i + 3) % len(cars)])
 
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_yup=True)
 print("exported", out)

@@ -1,53 +1,65 @@
-// "In this town, nobody is allowed to sleep." 4 s sample in the style of the reference channels.
-export const duration = 4;
-export const audio = { file: 'shots/sleep/audio/vo_kokoro.wav', offset: 0.25 };
-const OFF = audio.offset;
+// "In this town, nobody is allowed to sleep." Sample in the style of the reference channels.
+// The street set is scaled 2.5x so doors, houses, cars and trees are in proportion to the characters.
+export const duration = 4.2;
+export const audio = { file: 'shots/sleep/audio/vo.wav', offset: 0 };
+const SET = 2.5, WALK = 2.6;          // units per second
+const STRIDE = 4.1;                    // distance per full leg cycle, so feet don't slide
+const PAVE = 0.22 * SET + 0.005;       // sidewalk top
 let bro, sis, words, THREE;
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export async function setup(ctx) {
   THREE = ctx.THREE;
   ctx.look('golden');
-  await ctx.load('/assets/street.glb');
-  bro = await ctx.character('/assets/hero.glb', { scale: 0.8, face: 'smile' });
-  sis = await ctx.character('/assets/sister.glb', { scale: 0.72, face: 'smile' });
-  words = await (await fetch('/shots/sleep/audio/vo_kokoro.words.json')).json();
+  await ctx.load('/assets/street.glb', { scale: SET, set: true });
+  bro = await ctx.character('/assets/hero.glb', { scale: 1 });
+  sis = await ctx.character('/assets/sister.glb', { scale: 0.92, lashes: true });
+  words = await (await fetch('/shots/sleep/audio/words.json')).json();
 }
 
-function walkers(t, stopAt) {
-  const tw = Math.min(t, stopAt);
-  const z = -4 + tw * 2.2;
-  bro.root.position.set(6.0, 0.22, z);
-  sis.root.position.set(7.9, 0.22, z - 0.5);
-  const amt = t < stopAt ? 1 : Math.max(0, 1 - (t - stopAt) / 0.25);
-  bro.walk(t * 7.2, amt); sis.walk(t * 7.2 + 1.3, amt);
+// distance walked by time t: constant speed, easing to a stop over the last 0.45 s before `stop`
+function walked(t, stop) {
+  if (t < stop - 0.45) return t * WALK;
+  const u = Math.min(t - (stop - 0.45), 0.45);
+  return (stop - 0.45) * WALK + WALK * (u - u * u / 0.9);
+}
+
+function place(t) {
+  const STOP = 2.45;
+  const d = walked(t, STOP), z = -14 + d;
+  bro.root.position.set(15.2, PAVE, z);
+  sis.root.position.set(19.5, PAVE, z - 0.8);
+  const amt = 1 - ease((t - (STOP - 0.45)) / 0.45);
+  const phase = (d / STRIDE) * Math.PI * 2;
+  bro.walk(phase, amt); sis.walk(phase + Math.PI, amt);
 }
 
 export function update(t, ctx) {
   const { camera, dof, aimSun } = ctx;
-  ctx.captionWords(words, t, OFF);
-  if (t < 2.2) {                                    // SHOT 1: drone glides down onto the street
-    walkers(t, 99);
-    bro.face('smile'); sis.face('smile');
-    const k = ease(t / 2.2);
-    camera.position.set(lerp(5.2, 6.4, k), lerp(8.5, 4.0, k), lerp(15, 10.5, k));
-    const look = V(6.95, lerp(1.2, 2.4, k), lerp(-6, -1.5, k));
+  ctx.captionWords(words, t);
+  place(t);
+  // brother gets sleepier: yawn, droopy eyes, then eyes shut on "eyes"
+  bro.face(t < 1.6 ? 'smile' : t < 2.15 ? 'yawn' : t < 3.35 ? 'sleepy' : 'asleep', t);
+  bro.head.rotation.x = 0.22 * ease((t - 2.9) / 0.9);                    // head slowly nods forward
+  sis.face(t < 2.3 ? 'smile' : 'worried', t);
+  sis.head.rotation.y = -0.45 * ease((t - 1.75) / 0.3);                  // she glances at her yawning brother
+
+  if (t < 2.3) {                                    // SHOT 1: drone glides down onto the street
+    const k = ease(t / 2.3);
+    camera.fov = lerp(64, 50, k); camera.updateProjectionMatrix();        // wide-angle establishing shot
+    camera.position.set(lerp(9, 11, k), lerp(24, 9.5, k), lerp(16, 8, k));
+    const look = new THREE.Vector3(lerp(10, 16.8, k), lerp(0, 3.2, k), lerp(-55, -12, k));
     camera.lookAt(look);
-    dof(camera.position.distanceTo(bro.root.position), 0.12);
+    dof(camera.position.distanceTo(bro.root.position), 0.1);
     aimSun(look);
-  } else {                                          // SHOT 2: close-up on the sister
-    walkers(t, 2.2);
-    const s = t - 2.2, k = ease(s / 1.8);
-    const head = new THREE.Vector3(); sis.head.getWorldPosition(head); head.y += 0.45;
-    camera.position.set(head.x + lerp(1.1, 0.85, k), head.y + 0.05, head.z + lerp(3.8, 3.1, k));
-    camera.lookAt(head.x + 0.05, head.y, head.z);
+  } else {                                          // SHOT 2: close-up on the sleepy brother
+    const k = ease((t - 2.3) / 1.9);
+    camera.fov = 34; camera.updateProjectionMatrix();
+    const head = new THREE.Vector3(); bro.head.getWorldPosition(head); head.y += 0.6;
+    camera.position.set(head.x - lerp(2.0, 1.6, k), head.y + 0.9, head.z + lerp(6.6, 5.5, k));
+    camera.lookAt(head.x + 0.1, head.y - 0.45, head.z);
     dof(camera.position.distanceTo(head), 1);
-    const turn = ease((t - (3.0 + 0)) / 0.25) - ease((t - 3.45) / 0.2);    // glance at her brother, then back
-    sis.head.rotation.y = -0.55 * turn;
-    sis.face(t < 3.45 ? 'worried' : 'shocked');
-    bro.face('neutral');
     aimSun(head);
   }
 }

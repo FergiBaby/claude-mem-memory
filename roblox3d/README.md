@@ -11,7 +11,9 @@ Blender builds the characters, three.js animates them, and `render.cjs` records 
 
 **Film look (matches the "In this town" reference channels):** `ctx.look('golden')` lighting, `ctx.dof(focus, blur)` background blur,
 `rig.face('smile'|'neutral'|'worried'|'shocked'|'sad'|'angry')` expressions, `rig.walk(phase, amount)`, `ctx.captionWords(words, t, offset)` one-word captions.
-Sets: `blender -b --python blender/set_street.py -- assets/street.glb`. Voice: write `shots/<name>/script.json`, run the kit's `tts_kokoro.py am_puck 1.1`
-and `words.py` there, then set `audio` in the shot. See `web/shots/sleep.js` for a full example (4 s takes about 4 minutes to record).
+Sets: `blender -b --python blender/set_street.py -- assets/street.glb`, loaded with `ctx.load(url, { scale: 2.5, set: true })` so doors, houses and cars are in proportion.
+Voices: each character has its own voice and pitch in `voices.json`; write `shots/<name>/lines.json` and run
+`~/claude-animation-skills/kit/.venv/bin/python -I voice.py shots/<name>` (writes `audio/vo.wav` and `audio/words.json`).
+Clipping: `node render.cjs web/shots/<name>.js --check` lists any body part inside another character or a set piece. See `web/shots/sleep.js` for a full example (4 s takes about 4 minutes to record).
 
 Needs: `apt-get install blender python3-numpy`, then `npm install` in this folder (three.js). Playwright and Chromium are already in the cloud workspace.

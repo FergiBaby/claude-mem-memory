@@ -22,6 +22,13 @@ const server = http.createServer((q, r) => {
     if (snap) { await page.evaluate(t => renderAt(t), +snap); await page.screenshot({ path: out.replace(/\.mp4$/, '.png') }); return console.log('snap:', out.replace(/\.mp4$/, '.png')); }
     const frames = fs.mkdtempSync(path.join(require('os').tmpdir(), 'frames-'));
     const n = Math.round((await page.evaluate(() => window.duration)) * fps), au = await page.evaluate(() => window.audio);
+    if (process.argv.includes('--check')) {   // step every frame, report clipping, record nothing
+      const bad = {};
+      for (let i = 0; i < n; i++) for (const h of await page.evaluate(t => (window.shotUpdate(t), checkClips()), i / fps)) (bad[h] ||= []).push((i / fps).toFixed(2));
+      for (const [h, ts] of Object.entries(bad)) console.log(`CLIP ${h} at ${ts[0]}-${ts.at(-1)}s (${ts.length} frames)`);
+      if (Object.keys(bad).length) process.exitCode = 1; else console.log('no clipping in', n, 'frames');
+      return;
+    }
     for (let i = 0; i < n; i++) {
       await page.evaluate(t => renderAt(t), i / fps);
       await page.screenshot({ path: path.join(frames, String(i).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 92 });

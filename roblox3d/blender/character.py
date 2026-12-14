@@ -74,9 +74,14 @@ head = finish(bpy.context.object, M["skin"], 0.22, segs=5, pivot=(0, 0, 4.0), pa
 block("Neck", (0.6, 0.6, 0.2), (0, 0, 4.03), M["skin"], bevel=0.05, parent=head)
 
 if hair_style != "none":
-    block("HairTop", (1.36, 1.36, 0.36), (0, 0.04, 5.3), M["hair"], bevel=0.2, parent=head)
-    block("HairBack", (1.36, 0.42, 0.9), (0, 0.5, 4.9), M["hair"], bevel=0.2, parent=head)
-    block("Fringe", (1.1, 0.24, 0.2), (0.06, -0.58, 5.2), M["hair"], bevel=0.12, parent=head)
+    block("HairTop", (1.34, 1.34, 0.28), (0, 0.03, 5.32), M["hair"], bevel=0.2, parent=head)
+    block("HairBack", (1.34, 0.3, 0.8), (0, 0.55, 4.95), M["hair"], bevel=0.2, parent=head)
+    block("Fringe", (1.0, 0.2, 0.16), (0.08, -0.6, 5.22), M["hair"], bevel=0.12, parent=head)
+    if spec.get("bow"):
+        M["bow"] = mat("bow", spec["bow"])
+        for x in (-0.28, 0.28):
+            block("Bow", (0.5, 0.25, 0.42), (0.45 + x, 0.1, 5.55), M["bow"], bevel=0.1, parent=head)
+        block("BowKnot", (0.22, 0.3, 0.26), (0.45, 0.1, 5.55), M["bow"], bevel=0.06, parent=head)
     if hair_style == "bob":
         for x in (-0.7, 0.7):
             block("HairSide", (0.22, 1.0, 0.85), (x, 0.12, 4.78), M["hair"], bevel=0.12, parent=head)
