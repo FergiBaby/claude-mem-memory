@@ -1,0 +1,11 @@
+{
+  "name": "prompt-bar-mods",
+  "owner": { "name": "FergiBaby" },
+  "plugins": [
+    {
+      "name": "prompt-bar",
+      "source": "./plugins/prompt-bar",
+      "description": "A bar above the prompt: context and usage-limit rings, prompt-cache warmth, and a Master prompt button"
+    }
+  ]
+}
