@@ -17,3 +17,11 @@ Voices: each character has its own voice and pitch in `voices.json`; write `shot
 Clipping: `node render.cjs web/shots/<name>.js --check` lists any body part inside another character or a set piece. See `web/shots/sleep.js` for a full example (4 s takes about 4 minutes to record).
 
 Needs: `apt-get install blender python3-numpy`, then `npm install` in this folder (three.js). Playwright and Chromium are already in the cloud workspace.
+
+## Look upgrades (faces, hair, set detail)
+- Faces: 14 expressions in `web/stage.js` (`FACES`), drawn 40% larger on a wider face area. Check them with
+  `node render.cjs web/shots/faces.js out/f.png --size 3240x1080 --snap 0.25` (top row) or `--snap 0.75` (bottom row).
+- Hair: `blender/character.py` builds a rounded scalp plus tapered locks (fringe, sides, back; longer for `"bob"`).
+- Sets: `stage.js` adds textures to set surfaces by material colour (`DETAIL`: grass, asphalt, paving slabs, siding,
+  shingles, leaves), plus soft contact shadows (GTAO). The street has shutters, porches, chimneys, bushes, flowers,
+  paths and mailboxes. A new colour in a set gets a texture by adding it to `DETAIL`.
