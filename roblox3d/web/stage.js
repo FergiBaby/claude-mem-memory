@@ -8,6 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 const W = innerWidth, H = innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -59,6 +60,11 @@ function aimSun(target) {
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+// soft contact shadows in corners and where things meet the ground
+const ao = new GTAOPass(scene, camera, W, H);
+ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1, thickness: 2, scale: 1.2 });
+ao.blendIntensity = 0.9;
+composer.addPass(ao);
 const bokeh = new BokehPass(scene, camera, { focus: 20, aperture: 0.0, maxblur: 0.025 });
 composer.addPass(bokeh);
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.22, 0.5, 0.92));
@@ -70,49 +76,124 @@ const loader = new GLTFLoader();
 const setBoxes = []; // static set pieces, for the clipping check
 // a mesh's own box, without its children
 const ownBox = o => { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); };
+// ---- Surface detail for sets: small canvas textures, mapped by material colour in world units ----
+function tex(draw, px = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, px, px); draw(g, px);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const speck = (g, px, n, size, lo, hi) => { for (let i = 0; i < n; i++) { const v = lo + rnd() * (hi - lo) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * px, rnd() * px, size, size); } };
+const T = {
+  grass: tex((g, p) => { speck(g, p, 3000, 2, 200, 255); g.lineWidth = 2; for (let i = 0; i < 900; i++) { const x = rnd() * p, y = rnd() * p, v = 190 + rnd() * 65 | 0; g.strokeStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 4 - 2, y - 6 - rnd() * 6); g.stroke(); } }),
+  asphalt: tex((g, p) => speck(g, p, 9000, 2, 170, 255)),
+  slabs: tex((g, p) => { speck(g, p, 2500, 2, 215, 255); g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, p, 5); g.fillRect(0, 0, 5, p); }),
+  siding: tex((g, p) => { for (let i = 0; i < 8; i++) { const y = i * p / 8; const grd = g.createLinearGradient(0, y, 0, y + p / 8); grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.85, '#e6e6e6'); grd.addColorStop(1, '#9e9e9e'); g.fillStyle = grd; g.fillRect(0, y, p, p / 8); } }),
+  shingles: tex((g, p) => { const r = p / 8; for (let i = 0; i < 8; i++) for (let j = 0; j < 9; j++) { const v = 175 + rnd() * 80 | 0; g.fillStyle = `rgb(${v},${v},${v})`; const x = j * r - (i % 2) * r / 2; g.fillRect(x + 1, i * r + 1, r - 2, r - 3); } }),
+  leaves: tex((g, p) => { for (let i = 0; i < 700; i++) { const v = 170 + rnd() * 85 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(rnd() * p, rnd() * p, 6, 3.5, rnd() * 3, 0, 7); g.fill(); } }),
+};
+// material colour -> [texture, world units per tile, rotate 90°]
+const DETAIL = {
+  '#62b04a': [T.grass, 4], '#3c3d44': [T.asphalt, 5], '#bdb8ae': [T.slabs, 2.5], '#bdbdbd': [T.asphalt, 3],
+  '#f3e6c8': [T.siding, 3], '#a8c8e8': [T.siding, 3], '#c9604a': [T.siding, 3], '#b7d0a6': [T.siding, 3],
+  '#f0c7a0': [T.siding, 3], '#e8e8e8': [T.siding, 3], '#d9b3d9': [T.siding, 3],
+  '#5a5f6b': [T.shingles, 2.5, 1], '#8a4b3a': [T.shingles, 2.5, 1], '#3f4a5a': [T.shingles, 2.5, 1], '#6b5a4a': [T.shingles, 2.5, 1],
+  '#4f9a3a': [T.leaves, 2], '#5aab3f': [T.leaves, 2], '#468c34': [T.leaves, 2], '#3f8a35': [T.leaves, 1.5], '#4a9a3c': [T.leaves, 1.5],
+  '#9a4a3a': [T.slabs, 0.8],
+};
+// box-projected UVs from world position, so every surface tiles at the same real size
+function detail(o) {
+  const d = DETAIL[o.material.name.slice(0, 7)]; if (!d) return;
+  const [map, size, rot] = d, pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal;
+  const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), p = new THREE.Vector3(), n = new THREE.Vector3();
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); n.fromBufferAttribute(nor, i).applyMatrix3(nm);
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    let [u, v] = ay >= ax && ay >= az ? [p.x, p.z] : ax >= az ? [p.z, p.y] : [p.x, p.y];
+    if (rot) [u, v] = [v, u];
+    uv[i * 2] = u / size; uv[i * 2 + 1] = v / size;
+  }
+  o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  o.material.map = map; o.material.needsUpdate = true;
+}
+
 async function load(url, { scale = 1, set = false } = {}) {
   const g = (await loader.loadAsync(url)).scene;
   g.scale.setScalar(scale);
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g);
-  if (set) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) setBoxes.push(ownBox(o)); }); }
+  if (set) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) { setBoxes.push(ownBox(o)); detail(o); } }); }
   return g;
 }
 
 // ---- Faces: drawn on a canvas, wrapped round the front of the cylinder head ----
 // Each expression is a set of numbers, so changes blend smoothly instead of popping.
-const FW = 600, FH = 386; // canvas matches the face area's real proportions
-const FACES = {        // eye open, eye size, brow tilt, brow show, mouth curve, mouth open, tear
-  smile:   [1, 1, 0, 0, 1, 0, 0],
-  neutral: [1, 1, 0, 0, 0, 0, 0],
-  worried: [1, 1, 14, 1, -0.45, 0, 0],
-  shocked: [1, 1.3, -6, 1, 0, 1, 0],
-  sad:     [0.85, 1, 14, 1, -1, 0, 1],
-  angry:   [1, 1, -16, 1, -0.6, 0, 0],
-  sleepy:  [0.18, 1, 5, 0.6, 0.1, 0, 0],
-  yawn:    [0.08, 1, 8, 0.7, 0, 0.85, 0],
-  asleep:  [0, 1, 0, 0, 0.15, 0, 0],
-};
-function drawFace(g, [open, size, tilt, browA, curve, mouth, tear], lashes) {
-  g.clearRect(0, 0, FW, FH);
-  g.fillStyle = g.strokeStyle = '#161616'; g.lineCap = 'round'; g.lineJoin = 'round';
-  const ey = 165 - (size - 1) * 30;
-  for (const [x, side] of [[205, -1], [395, 1]]) {
-    const rx = 33 * size, ry = 58 * size * open;
-    if (ry > 5) {
+const FW = 600, FH = 430; // canvas matches the face area's real proportions
+// Expressions are numbers, so changes blend smoothly. Unlisted values use DEF.
+const K = ['open', 'size', 'tilt', 'brow', 'curve', 'mouth', 'tear', 'blush', 'look', 'squint'];
+const DEF = { open: 1, size: 1, tilt: 0, brow: 0, curve: 0, mouth: 0, tear: 0, blush: 0, look: 0, squint: 0 };
+const FACES = Object.fromEntries(Object.entries({
+  smile: { curve: 1, blush: 0.25 },
+  happy: { curve: 1, mouth: 0.75, blush: 0.8, squint: 0.35, size: 1.05 },
+  neutral: {},
+  worried: { tilt: 16, brow: 1, curve: -0.5 },
+  scared: { size: 1.2, tilt: 18, brow: 1, mouth: 0.45, curve: -0.6 },
+  shocked: { size: 1.35, tilt: -8, brow: 1, mouth: 1 },
+  sad: { open: 0.85, tilt: 18, brow: 1, curve: -1, tear: 1 },
+  crying: { open: 0.45, tilt: 20, brow: 1, curve: -1, mouth: 0.5, tear: 1, blush: 0.5 },
+  angry: { tilt: -20, brow: 1, curve: -0.7, squint: 0.3 },
+  determined: { tilt: -12, brow: 1, curve: 0.25, squint: 0.15 },
+  sleepy: { open: 0.18, tilt: 6, brow: 0.6, curve: 0.1 },
+  yawn: { open: 0.08, tilt: 8, brow: 0.7, mouth: 0.9 },
+  asleep: { open: 0, curve: 0.15, blush: 0.2 },
+  love: { curve: 1, mouth: 0.4, blush: 1, size: 1.1 },
+}).map(([n, f]) => [n, K.map(k => f[k] ?? DEF[k])]));
+
+function drawFace(g, p, lashes) {
+  const [open, size, tilt, brow, curve, mouth, tear, blush, look, squint] = p;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FW, FH);
+  g.setTransform(1.4, 0, 0, 1.4, -300 * 0.4, -215 * 0.4 + 22);   // features 40% bigger, nudged below the fringe, around the face centre
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const INK = '#151515', ey = 200 - (size - 1) * 34;
+  if (blush > 0.02) { g.fillStyle = `rgba(255,105,120,${0.45 * blush})`;
+    for (const x of [130, 470]) { g.beginPath(); g.ellipse(x, 300, 48, 26, 0, 0, 7); g.fill(); } }
+  for (const [x, side] of [[200, -1], [400, 1]]) {
+    const rx = 42 * size, ry = 72 * size * open;
+    g.fillStyle = g.strokeStyle = INK;
+    if (ry > 6) {
       g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, 7); g.fill();
-      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x + rx * 0.3, ey - ry * 0.42, rx * 0.3, Math.min(rx * 0.3, ry * 0.35), 0, 0, 7); g.fill(); g.fillStyle = '#161616';
-    } else { g.lineWidth = 11; g.beginPath(); g.arc(x, ey + 6, rx * 1.05, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); } // closed eye
-    if (lashes) { g.lineWidth = 7; for (let i = 0; i < 3; i++) { const a = -0.25 - i * 0.28;
-      const px = x + side * rx * 0.9 * Math.cos(a), py = ey - Math.max(ry, 8) * 0.9 * Math.sin(-a);
-      g.beginPath(); g.moveTo(px, py); g.lineTo(px + side * 16 * Math.cos(a), py - 16 * Math.sin(-a)); g.stroke(); } }
-    if (browA > 0.02) { g.globalAlpha = browA; g.lineWidth = 16;
-      const ts = -side * tilt; // positive tilt raises the inner ends (worried)
-      g.beginPath(); g.moveTo(x - 40, 70 + ts); g.lineTo(x + 40, 70 - ts); g.stroke(); g.globalAlpha = 1; }
+      const lx = x + look * rx * 0.35;   // shine spots follow where the eyes look
+      g.fillStyle = '#fff';
+      g.beginPath(); g.ellipse(lx + rx * 0.3, ey - ry * 0.42, rx * 0.34, Math.min(rx * 0.34, ry * 0.36), 0, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(lx - rx * 0.32, ey + ry * 0.35, rx * 0.14, Math.min(rx * 0.14, ry * 0.16), 0, 0, 7); g.fill();
+      if (squint > 0.02) { g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.ellipse(x, ey + ry * (1.55 - squint * 1.2), rx * 1.5, ry * 0.75, 0, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } // lower lid: cut the eye away
+    } else { g.lineWidth = 13; g.beginPath(); g.arc(x, ey + 4, rx * 1.05, 0.12 * Math.PI, 0.88 * Math.PI); g.stroke(); } // closed eye
+    g.strokeStyle = INK;
+    if (lashes) { g.lineWidth = 9; const top = ey - Math.max(ry, 10) * 0.85;
+      for (let i = 0; i < 3; i++) { const bx = x + side * (rx * 0.35 + i * rx * 0.3), by = top + i * 10;
+        g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + side * 14, by - 10, bx + side * 22, by - 24 + i * 6); g.stroke(); } }
+    if (brow > 0.02) { g.globalAlpha = Math.min(brow, 1); g.lineWidth = 19;
+      const ts = -side * tilt, by = ey - 72 * size - 22; // positive tilt raises the inner ends (worried)
+      g.beginPath(); g.moveTo(x - 48, by + ts); g.quadraticCurveTo(x, by - 14, x + 48, by - ts); g.stroke(); g.globalAlpha = 1; }
   }
-  if (mouth > 0.06) { g.beginPath(); g.ellipse(300, 300, 24 + 16 * mouth, 8 + 42 * mouth, 0, 0, 7); g.fill(); }
-  else { g.lineWidth = 15; g.beginPath(); g.moveTo(225, 285 - curve * 24); g.quadraticCurveTo(300, 285 + curve * 70, 375, 285 - curve * 24); g.stroke(); }
-  if (tear > 0.05) { g.globalAlpha = tear; g.fillStyle = '#6cc6ff'; g.beginPath(); g.ellipse(392, 236, 12, 20, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+  g.fillStyle = g.strokeStyle = INK;
+  const my = 335;
+  if (mouth > 0.06) {
+    g.beginPath();
+    if (curve > 0.3) {   // open grin: flat top, round bottom
+      const w = 70 + 20 * mouth, d = 30 + 70 * mouth;
+      g.moveTo(300 - w, my - 18); g.quadraticCurveTo(300, my - 26, 300 + w, my - 18); g.quadraticCurveTo(300 + w * 0.9, my + d, 300, my + d); g.quadraticCurveTo(300 - w * 0.9, my + d, 300 - w, my - 18);
+    } else g.ellipse(300, my + 10, 26 + 24 * mouth, 10 + 52 * mouth, 0, 0, 7);
+    g.fill(); g.save(); g.clip();
+    g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(300, my + 20 + 70 * mouth, 60, 34, 0, 0, 7); g.fill();       // tongue
+    if (curve > 0.3) { g.fillStyle = '#fff'; g.fillRect(200, my - 30, 200, 26); }                                    // teeth
+    g.restore();
+  } else { g.lineWidth = 17; g.beginPath(); g.moveTo(232, my - curve * 26); g.quadraticCurveTo(300, my + curve * 74, 368, my - curve * 26); g.stroke(); }
+  if (tear > 0.05) { g.globalAlpha = tear; g.fillStyle = '#5cc2ff';
+    for (const x of [175, 425]) { g.beginPath(); g.moveTo(x, ey + 40); g.quadraticCurveTo(x - 16, ey + 120, x, ey + 140); g.quadraticCurveTo(x + 16, ey + 120, x, ey + 40); g.fill(); }
+    g.globalAlpha = 1; }
 }
 function addFace(head, lashes, seed) {
   head.geometry.computeBoundingBox();
@@ -120,7 +201,7 @@ function addFace(head, lashes, seed) {
   const c = document.createElement('canvas'); c.width = FW; c.height = FH;
   const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const arc = 1.5, h = r * arc * FH / FW; // keep the drawing's proportions on the curved surface
+  const arc = 2.0, h = r * arc * FH / FW; // keep the drawing's proportions on the curved surface
   const geo = new THREE.CylinderGeometry(r, r, h, 48, 1, true, -arc / 2, arc);
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.position.y = cy; m.userData.decal = true; head.add(m);

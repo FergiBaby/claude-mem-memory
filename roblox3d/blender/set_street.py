@@ -57,9 +57,20 @@ def prism_roof(w, d, h, center, color, overhang=0.6):
 def tree(x, y, s=1.0):
     bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.35 * s, depth=3 * s, location=(x, y, 1.5 * s))
     bpy.context.object.data.materials.append(mat("#6b4a2b", 0.8))
-    for dx, dy, dz, r in ((0, 0, 4.2, 2.0), (0.9, 0.4, 3.4, 1.4), (-0.8, -0.3, 3.6, 1.5)):
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r * s, location=(x + dx * s, y + dy * s, dz * s))
-        bpy.context.object.data.materials.append(mat(random.choice(["#4f9a3a", "#5aab3f", "#468c34"]), 0.8))
+    for dx, dy, dz, r in ((0, 0, 4.4, 2.0), (0.9, 0.4, 3.5, 1.4), (-0.8, -0.3, 3.7, 1.5), (0.2, -0.9, 5.2, 1.2), (-0.4, 0.8, 5.4, 1.1)):
+        blob(x + dx * s, y + dy * s, dz * s, r * s, random.choice(["#4f9a3a", "#5aab3f", "#468c34"]))
+
+
+def blob(x, y, z, r, color, squash=1.0):
+    """Soft, slightly lumpy ball for leaves and bushes."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=(x, y, z))
+    o = bpy.context.object
+    o.scale.z = squash
+    for v in o.data.vertices:
+        v.co *= random.uniform(0.94, 1.06)
+    o.data.materials.append(mat(color, 0.85))
+    bpy.ops.object.shade_smooth()
+    return o
 
 
 def lamp(x, y):
@@ -86,7 +97,11 @@ def fence(x0, x1, y):
     box((abs(x1 - x0), 0.1, 0.15), ((x0 + x1) / 2, y, 0.9), "#ffffff", bevel=0.02)
 
 
-def house(cx, cy, side, wall, roof, door):
+def s_x(side, x):
+    return side * x
+
+
+def house(cx, cy, side, wall, roof, door, shutter="#2f4a6b"):
     """side=+1 for the right side of the street (faces -X), -1 for the left."""
     w, d, h = 9, 7, 5.5
     box((d, w, h), (cx, cy, h / 2), wall, bevel=0.08)
@@ -98,6 +113,34 @@ def house(cx, cy, side, wall, roof, door):
             box((0.1, 1.5, 1.2), (face, cy + wy, wz), "#ffe6a8", emit=0.6, bevel=0.02)  # warm lit windows
             box((0.14, 1.8, 0.15), (face, cy + wy, wz - 0.7), "#ffffff", bevel=0.02)
     box((0.7, 2.6, 0.3), (face - side * 0.5, cy, 0.15), "#c9c2b5")  # step
+    for wy in (-2.8, 2.8):
+        for wz in (1.9, 4.1):
+            box((0.08, 1.8, 1.5), (face + side * 0.02, cy + wy, wz), "#ffffff", bevel=0.02)   # window frame
+            box((0.13, 0.08, 1.2), (face - side * 0.01, cy + wy, wz), "#ffffff", bevel=0)     # mullion
+            box((0.13, 1.5, 0.08), (face - side * 0.01, cy + wy, wz), "#ffffff", bevel=0)
+            for sy in (-1.15, 1.15):
+                box((0.12, 0.45, 1.5), (face, cy + wy + sy, wz), shutter, bevel=0.03)   # shutters
+    box((0.16, 1.8, 2.9), (face + side * 0.02, cy, 1.4), "#ffffff", bevel=0.03)          # door frame
+    box((0.2, 0.12, 0.12), (face - side * 0.1, cy + 0.45, 1.3), "#d4af37", bevel=0.02)  # knob
+    box((1.6, 2.8, 0.18), (face - side * 0.8, cy, 3.1), roof, bevel=0.05)                 # porch roof
+    for py in (-1.25, 1.25):
+        box((0.18, 0.18, 3.0), (face - side * 1.45, cy + py, 1.55), "#ffffff", bevel=0.03)
+    box((1.1, 0.8, 2.6), (cx + side * 1.5, cy - 2.6, h + 1.6), "#9a4a3a", bevel=0.05)    # chimney
+    box((1.3, 1.0, 0.2), (cx + side * 1.5, cy - 2.6, h + 2.9), "#6e6e6e", bevel=0.03)
+    box((0.4, 9.2, 0.25), (face + side * 0.05, cy, 0.12), "#8f8a80", bevel=0.02)          # foundation
+    for by in (-4.0, -2.8, -1.6, 1.6, 2.8, 4.0):                                          # bushes + flowers
+        b = blob(face - side * 0.75, cy + by, 0.55, 0.62, random.choice(["#3f8a35", "#4a9a3c"]), 0.8)
+        for _ in range(3):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.1,
+                location=(face - side * random.uniform(0.3, 1.2), cy + by + random.uniform(-0.5, 0.5), random.uniform(0.8, 1.0)))
+            bpy.context.object.data.materials.append(mat(random.choice(["#ff6b8a", "#ffd23f", "#ffffff", "#c06bff"]), 0.6))
+    # front path of paving stones from the sidewalk to the steps
+    for k in range(5):
+        box((0.6, 1.3, 0.06), (s_x(side, 8.9) + side * k * 0.75, cy, 0.03), "#cfc8ba", bevel=0.03, rough=0.8)
+    # mailbox by the sidewalk
+    mx = side * 9.5
+    box((0.12, 0.12, 1.2), (mx, cy - 1.6, 0.6), "#5a3d2a", bevel=0.02)
+    box((0.5, 0.35, 0.35), (mx, cy - 1.6, 1.3), "#3a5f9a", bevel=0.1, rough=0.3)
 
 
 # Ground, road, sidewalks
@@ -115,7 +158,8 @@ doors = ["#7a3b2a", "#2d5a8a", "#2f6b3a", "#c0392b"]
 for i, cy in enumerate(range(-90, 60, 15)):
     for s in (-1, 1):
         cx = s * 15.2   # front wall 11.7 from the road centre: a small front yard, like the references
-        house(cx, cy + (4 if s > 0 else 0), s, random.choice(walls), random.choice(roofs), random.choice(doors))
+        house(cx, cy + (4 if s > 0 else 0), s, random.choice(walls), random.choice(roofs), random.choice(doors),
+              random.choice(["#2f4a6b", "#3a5a3a", "#5a2f2f", "#ffffff"]))
         tree(s * 10.5, cy + 7, random.uniform(0.85, 1.15))
         fence(s * 9.0, s * 11.3, cy - 3)
         if i % 2 == 0:
