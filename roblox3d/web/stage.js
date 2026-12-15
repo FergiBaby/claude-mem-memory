@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
@@ -21,7 +22,8 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = roomEnv;
 scene.environmentIntensity = 0.3;
 const camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 600);
 
@@ -44,9 +46,25 @@ scene.add(hemi, sun, sun.target);
 const LOOKS = {
   golden: { top: '#86b8ea', horizon: '#ffd97a', fog: '#f5d78e', sunColor: '#ffd08a', sun: 4.6, sunDir: [-0.6, 0.55, 0.58], hemi: 0.85 },
   day: { top: '#5aa6ee', horizon: '#cfe9ff', fog: '#cfe9ff', sunColor: '#fff4e0', sun: 2.8, sunDir: [-0.4, 0.8, 0.45], hemi: 1.2 },
-  night: { top: '#070b24', horizon: '#1b2450', fog: '#10163a', sunColor: '#7f9cff', sun: 0.35, sunDir: [0.3, 0.8, 0.5], hemi: 0.08, env: 0.03 },
+  night: { top: '#070b24', horizon: '#1b2450', fog: '#10163a', sunColor: '#7f9cff', sun: 0.35, sunDir: [0.3, 0.8, 0.5], hemi: 0.08, envK: 0.03 },
 };
 let curLook = '';
+// soft clouds far away (hidden at night)
+const clouds = new THREE.Group(); scene.add(clouds);
+{
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 14; i++) {
+    const x = 50 + Math.random() * 156, y = 70 + Math.random() * 25, r = 22 + Math.random() * 26;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r); grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, opacity: 0.85, transparent: true }));
+    const a = i / 12 * Math.PI * 2 + Math.random() * 0.4, d = 380 + Math.random() * 120;
+    sp.position.set(Math.cos(a) * d, 70 + Math.random() * 60, Math.sin(a) * d); sp.scale.set(180, 90, 1); clouds.add(sp);
+  }
+}
 // look(name): switch lighting; cheap to call every frame (only changes when the name changes)
 function look(name) {
   if (name === curLook) return;
@@ -56,8 +74,19 @@ function look(name) {
   scene.background = L.sky;
   scene.fog = new THREE.Fog(L.fog, 90, 420);
   sun.color.set(L.sunColor); sun.intensity = L.sun; hemi.intensity = L.hemi;
-  scene.environmentIntensity = L.env ?? 0.3;
   ctx.sunDir = new THREE.Vector3(...L.sunDir).normalize();
+  // daylight: real sky light (blue from above, warm from the sun) instead of the grey studio box
+  if (L.sun > 1) {
+    if (!L.env) {
+      const sk = new Sky(); sk.scale.setScalar(100);
+      Object.assign(sk.material.uniforms, { turbidity: { value: 4 }, rayleigh: { value: name === 'golden' ? 2.5 : 1.2 } });
+      sk.material.uniforms.sunPosition.value.copy(ctx.sunDir);
+      const sc = new THREE.Scene(); sc.add(sk);
+      L.env = pmrem.fromScene(sc).texture;
+    }
+    scene.environment = L.env; scene.environmentIntensity = 0.55;
+  } else { scene.environment = roomEnv; scene.environmentIntensity = L.envK ?? 0.3; }
+  clouds.visible = L.sun > 1;
 }
 // keep the shadow box centred on what the camera looks at
 function aimSun(target) {
@@ -111,7 +140,14 @@ const T = {
 };
 // clothing patterns: a material named like "pants~jeans" in Blender gets this texture
 const twill = (g, p) => { speck(g, p, 6000, 2, 185, 255); g.strokeStyle = 'rgba(0,0,0,0.07)'; g.lineWidth = 2; for (let i = -p; i < p; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + p, p); g.stroke(); } };
+const strands = tex((g, p) => { for (let i = 0; i < 260; i++) { const x = rnd() * p, v = 150 + rnd() * 105 | 0; g.strokeStyle = `rgba(${v},${v},${v},0.9)`; g.lineWidth = 1 + rnd() * 3; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd() * 8 - 4, p / 3, x + rnd() * 8 - 4, p * 0.66, x, p); g.stroke(); } });
+strands.repeat.set(6, 1);
+const cloth = (g, p) => { speck(g, p, 9000, 1, 215, 255); g.strokeStyle = 'rgba(0,0,0,0.05)'; g.lineWidth = 1;
+  for (let i = 0; i < p; i += 3) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, p); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(p, i); g.stroke(); }
+};   // fine woven fabric
 const PATTERN = {
+  strands: [strands, 0],   // hair: uses the model's own UVs (strands run top to bottom)
+  cloth: [tex(cloth), 1.0],
   jeans: [tex(twill), 0.8],
   stripes: [tex((g, p) => { g.fillStyle = '#4a4a4a'; for (let i = 0; i < 4; i++) g.fillRect(0, i * p / 4, p, p / 8); }), 0.9],
   plaid: [tex((g, p) => { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, p * 0.15, p, p * 0.3); g.fillRect(p * 0.15, 0, p * 0.3, p);
@@ -125,6 +161,8 @@ const DETAIL = {
   '#5a5f6b': [T.shingles, 2.5, 1], '#8a4b3a': [T.shingles, 2.5, 1], '#3f4a5a': [T.shingles, 2.5, 1], '#6b5a4a': [T.shingles, 2.5, 1],
   '#4f9a3a': [T.leaves, 2], '#5aab3f': [T.leaves, 2], '#468c34': [T.leaves, 2], '#3f8a35': [T.leaves, 1.5], '#4a9a3c': [T.leaves, 1.5],
   '#9a4a3a': [T.slabs, 0.8],
+  '#63b347': [T.leaves, 2], '#2f6b3a': [T.leaves, 1.5], '#356f3c': [T.leaves, 1.5],
+  '#3f6fb0': [PATTERN.cloth[0], 0.6], '#5584c4': [PATTERN.cloth[0], 0.6], '#cfcac0': [T.slabs, 2],
   '#a06c44': [T.planks, 8], '#c9df6e': [T.wallpaper, 3], '#8a5a35': [T.wood, 2], '#7a4a2a': [T.wood, 2], '#6b4428': [T.wood, 2],
 };
 // box-projected UVs from world position, so every surface tiles at the same real size
@@ -149,7 +187,15 @@ async function load(url, { scale = 1, set = false, pos = [0, 0, 0] } = {}) {
   g.scale.setScalar(scale); g.position.set(...pos);
   g.traverse(o => { if (o.isMesh) { o.castShadow = !/^(Wall|Ceiling|Crown|Wainscot|Rail|Panel)/.test(o.name); o.receiveShadow = true; } }); // the sun reaches inside rooms
   scene.add(g);
-  if (set) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) { setBoxes.push(ownBox(o)); detail(o); } }); }
+  if (set) {
+    g.updateMatrixWorld(true);
+    g.traverse(o => {
+      if (/^MovingCar/.test(o.name)) { o.userData.z0 = o.position.z; movers.push(o); }
+      if (/^Leaf/.test(o.name)) leaves.push(o);
+      let moving = false; for (let p = o; p; p = p.parent) if (/^MovingCar/.test(p.name)) moving = true;
+      if (o.isMesh) { if (!moving) setBoxes.push(ownBox(o)); detail(o); }
+    });
+  }
   return g;
 }
 
@@ -180,10 +226,10 @@ const FACES = Object.fromEntries(Object.entries({
 // Face styles: cute (big shiny eyes), classic (small plain black ovals, like a default game face), cool (heavy lids, smirk)
 // anime (big coloured eyes, small mouth), laugh (eyes close into happy arches when smiling), blank (no face)
 const STYLES = Object.fromEntries(Object.entries({
-  cute: {}, classic: { eye: 0.55, shine: 0, line: 13, blushK: 0 },
+  cute: { eye: 0.72, line: 13, blushK: 0.5, mouthW: 0.8 }, classic: { eye: 0.55, shine: 0, line: 13, blushK: 0 },
   cool: { eye: 0.75, lid: 0.38, brow: 0.9, line: 15, blushK: 0.3 },
   anime: { eye: 1.05, iris: 1, line: 10, blushK: 0.6, mouthW: 0.55 },
-  laugh: { eye: 0.6, shine: 0, arcs: 1, line: 13, blushK: 0 },
+  laugh: { eye: 0.58, shine: 0, arcs: 1, line: 13, blushK: 0, mouthW: 0.78 },
   blank: { none: 1 },
 }).map(([n, v]) => [n, { eye: 1, shine: 1, lid: 0, brow: 0, line: 17, blushK: 1, mouthW: 1, iris: 0, arcs: 0, none: 0, ...v }]));
 function drawFace(g, p, o) {
@@ -191,7 +237,7 @@ function drawFace(g, p, o) {
   let [open, size, tilt, brow, curve, mouth, tear, blush, look, squint] = p;
   brow = Math.max(brow, st.brow); blush *= st.blushK;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FW, FH);
-  g.setTransform(1.4, 0, 0, 1.4, -300 * 0.4, -215 * 0.4 + 22);   // features 40% bigger, nudged below the fringe, around the face centre
+  g.setTransform(1.25, 0, 0, 1.25, -300 * 0.25, -215 * 0.25 + 14);   // features 25% bigger, nudged below the fringe
   g.lineCap = 'round'; g.lineJoin = 'round';
   if (st.none) return;
   const INK = '#151515', ey = 200 - (size - 1) * 34;
@@ -235,7 +281,7 @@ function drawFace(g, p, o) {
   g.fillStyle = g.strokeStyle = INK;
   if (mouth > 0.06) {
     g.beginPath();
-    const grin = curve > 0.3, w = (95 + 15 * mouth) * Math.max(st.mouthW, 0.7), d = Math.min(26 + 60 * mouth, 62);
+    const grin = curve > 0.3, w = (80 + 15 * mouth) * st.mouthW, d = Math.min(22 + 50 * mouth, 52);
     if (grin) {   // wide crescent grin
       g.moveTo(300 - w, my - 22); g.quadraticCurveTo(300, my - 8, 300 + w, my - 22); g.quadraticCurveTo(300, my + d * 2 - 22, 300 - w, my - 22);
     } else g.ellipse(300, my + 6, 26 + 24 * mouth, 10 + 36 * mouth, 0, 0, 7);
@@ -243,7 +289,7 @@ function drawFace(g, p, o) {
     if (grin && mouth <= 0.55) {   // big toothy smile: both rows of teeth
       g.fillStyle = '#fff'; g.fillRect(150, my - 40, 300, 120);
       g.lineWidth = 5; g.strokeStyle = '#8a8a8a'; g.beginPath(); g.moveTo(170, my + d * 0.35 - 12); g.quadraticCurveTo(300, my + d * 0.35, 430, my + d * 0.35 - 12); g.stroke();
-      for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(300 + k * 30, my - 20); g.lineTo(300 + k * 30, my + d * 0.3); g.stroke(); }
+      for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(300 + k * 30, my - 20); g.lineTo(300 + k * 30, my + d * 0.3); g.stroke(); }
     } else {
       g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(300, my + 16 + 52 * mouth, 60, 30, 0, 0, 7); g.fill();     // tongue
       if (grin) { g.fillStyle = '#fff'; g.fillRect(150, my - 40, 300, 34); }                                           // top teeth
@@ -287,7 +333,11 @@ async function character(url, { scale = 1, face = 'smile', ...look } = {}) {
   const g = await load(url);
   g.scale.setScalar(scale);
   g.updateMatrixWorld(true);
-  g.traverse(o => { if (o.isMesh && o.material.name.includes('~')) detail(o, PATTERN[o.material.name.split('~')[1].split('.')[0]]); });
+  g.traverse(o => { if (!o.isMesh) return;
+    const [base, pat] = o.material.name.split('.')[0].split('~');
+    if (pat === 'strands') { o.material.map = strands; o.material.needsUpdate = true; }
+    else if (pat) detail(o, PATTERN[pat]);
+    else if (['shirt', 'pants', 'jacket', 'trim', 'cuff', 'cap'].includes(base)) detail(o, PATTERN.cloth); });   // fabric everywhere
   const part = n => g.getObjectByName(n);
   const rig = { root: g, torso: part('Torso'), head: part('Head'), armL: part('LeftArm'), armR: part('RightArm'), legL: part('LeftLeg'), legR: part('RightLeg') };
   rig.face = addFace(rig.head, look, (seeds++ * 0.83) % 1.3); rig.face(face, 0);
@@ -348,15 +398,22 @@ function checkClips() {
   }));
   return hits;
 }
+// things that move by themselves: leaves sway, one car drives down the street, clouds drift
+const leaves = [], movers = [];
+function alive(t) {
+  for (const o of leaves) { o.rotation.z = 0.03 * Math.sin(t * 1.3 + o.position.x); o.rotation.x = 0.02 * Math.sin(t * 1.7 + o.position.z); }
+  for (const o of movers) o.position.z = o.userData.z0 + ((t * 9) % 260) - 130;   // loops along the road every ~29 s
+  clouds.rotation.y = t * 0.004;
+}
 const ctx = { THREE, scene, camera, renderer, load, character, caption, captionWords, look, aimSun, dof };
 look('day');
 const shot = await import(new URLSearchParams(location.search).get('shot'));
 await shot.setup(ctx);
 await document.fonts.ready;
 
-window.renderAt = t => { shot.update(t, ctx); composer.render(); };
+window.renderAt = t => { alive(t); shot.update(t, ctx); composer.render(); };
 window.checkClips = checkClips;
-window.shotUpdate = t => shot.update(t, ctx); // pose only, no drawing (fast checks)
+window.shotUpdate = t => { alive(t); shot.update(t, ctx); }; // pose only, no drawing (fast checks)
 window.duration = shot.duration || 5;
 window.audio = shot.audio || null;
 window.ready = true;

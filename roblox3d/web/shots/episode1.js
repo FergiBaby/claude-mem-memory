@@ -14,9 +14,9 @@ const ease = k => (k = Math.min(Math.max(k, 0), 1), k * k * (3 - 2 * k));
 const lerp = (a, b, k) => a + (b - a) * k;
 
 const CAST = {
-  dad: { s: 1.08, look: { style: 'cool', beard: '#1d1410' } },
+  dad: { s: 1.08, look: { style: 'classic', beard: '#1d1410' } },
   jayden: { s: 0.95, look: { style: 'blank' } },
-  maya: { s: 0.95, look: { style: 'anime', lashes: true, iris: '#3f9be8' } },
+  maya: { s: 0.95, look: { style: 'cute', lashes: true } },
   sam: { s: 1.0, look: { style: 'laugh', glasses: '#1d1d22' } },
   kid: { s: 0.8, look: { style: 'laugh' } },
   tyler: { s: 0.85, look: { style: 'laugh' } },

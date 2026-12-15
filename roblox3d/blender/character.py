@@ -28,6 +28,7 @@ def mat(name, hex_, rough=0.42):
     return m
 
 
+pattern.setdefault("hair", "strands")
 M = {k: mat(k + ("~" + pattern[k] if k in pattern else ""), C[k]) for k in ("skin", "shirt", "pants", "hair", "shoes")}
 M["jacket"] = mat("jacket" + ("~" + pattern["jacket"] if "jacket" in pattern else ""), spec["jacket"]) if spec.get("jacket") else M["shirt"]
 M["dark"] = mat("dark", "#1d1d22")
@@ -83,104 +84,127 @@ bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.62, depth=1.2, locatio
 head = finish(bpy.context.object, M["skin"], 0.22, segs=5, pivot=(0, 0, 4.0), parent=torso, name="Head")
 block("Neck", (0.6, 0.6, 0.2), (0, 0, 4.03), M["skin"], bevel=0.05, parent=head)
 
-def lock(cx, cz, ang, tilt, length, r, parent):
-    """One tapered, clump of hair hanging from the scalp at angle `ang` around the head."""
-    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.02, radius2=r, depth=length,
-                                    location=(0, 0, -length / 2))
+import bmesh
+
+
+def shade(hex_, k):
+    """A darker (k<1) or lighter (k>1) version of a colour, for seams, cuffs and soles."""
+    h = hex_.lstrip("#")
+    return "#" + "".join(f"{min(255, int(int(h[i:i + 2], 16) * k)):02x}" for i in (0, 2, 4))
+
+
+def hair_shell(name, material, r, top, cut, drop=0.0, curls=0.0, quiff=0.0, thick=0.07, cz=4.98, plain=False):
+    """One smooth piece of hair: a rounded cap (radius r, height `top` above cz) that continues straight down
+    `drop` below cz like a curtain. cut(ang, z) says which parts to remove (ang = 0 at the front, pi at the back).
+    Strand grooves follow the UVs (top to bottom); `curls` adds a bumpy, curly surface; `quiff` lifts the front."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=1, location=(0, 0, 0))
     o = bpy.context.object
-    bpy.ops.object.transform_apply(location=True)  # root at the origin, tip hanging below
-    o.rotation_euler = (-tilt, 0, ang)  # tip leans outward
-    o.location = (cx * math.sin(ang), -cx * math.cos(ang), cz)
-    bpy.ops.object.transform_apply(location=True, rotation=True)
-    o.modifiers.new("Sub", "SUBSURF").levels = 1
-    bpy.ops.object.modifier_apply(modifier="Sub")
-    return finish(o, M["hair"], 0, parent=parent, name="HairLock")
-
-
-def blob(x, y, z, r, material, parent, name="HairCurl"):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x, y, z))
-    return finish(bpy.context.object, material, 0, parent=parent, name=name)
-
-
-def dome(cz, sx, sy, sz, cut, material, name, thick=0.06, cy=0.04):
-    """Rounded shell over the top of the head, cut off flat at height `cut`."""
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=1, location=(0, cy, cz))
-    o = bpy.context.object
-    o.scale = (sx, sy, sz)
-    bpy.ops.object.transform_apply(scale=True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.bisect(plane_co=(0, 0, cut), plane_no=(0, 0, 1), clear_inner=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    if thick:
-        t = o.modifiers.new("Thick", "SOLIDIFY"); t.thickness = thick
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for v in bm.verts:
+        x, y, z = v.co
+        if z >= 0:
+            v.co = (x * r, y * r + 0.03, cz + z * top)
+        else:   # lower half becomes a straight curtain of hair
+            rr = math.hypot(x, y) or 1
+            v.co = (x / rr * r, y / rr * r + 0.03, cz + z * drop)
+        x, y, z = v.co
+        if quiff and y < 0 and z > cz + top * 0.45:   # swept-up front
+            v.co.z += quiff * min(1, -y / r) * min(1, (z - cz - top * 0.45) / (top * 0.4))
+            v.co.y -= quiff * 0.4 * min(1, -y / r)
+    gone = [v for v in bm.verts if cut(math.atan2(v.co.x, -v.co.y), v.co.z)]
+    bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    bm.to_mesh(o.data); bm.free()
+    if plain:
+        o.modifiers.new("Thick", "SOLIDIFY").thickness = thick
         bpy.ops.object.modifier_apply(modifier="Thick")
+        return finish(o, material, 0, parent=head, name=name)
+    tex = bpy.data.textures.new(name + "Strands", "WOOD")
+    tex.wood_type, tex.noise_basis_2, tex.noise_scale = "BANDNOISE", "SIN", 0.08
+    d = o.modifiers.new("Strands", "DISPLACE"); d.texture, d.texture_coords, d.strength = tex, "UV", 0.025
+    n = bpy.data.textures.new(name + "Volume", "CLOUDS"); n.noise_scale = 0.12 if curls else 0.45
+    d = o.modifiers.new("Volume", "DISPLACE"); d.texture, d.strength = n, (curls or 0.02)
+    t = o.modifiers.new("Thick", "SOLIDIFY"); t.thickness, t.offset = thick, 1
+    o.modifiers.new("Smooth", "SUBSURF").levels = 1
+    for m in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=m.name)
     return finish(o, material, 0, parent=head, name=name)
+
+
+def hairline(front, side, back, face=1.05, wave=0.04):
+    """Cut rule: keep hair above `front` over the face (with a soft uneven fringe), `side` by the ears, `back` behind."""
+    def cut(ang, z):
+        a = abs(ang)
+        if a < face:
+            return z < front + wave * math.sin(ang * 9)
+        k = min(1, (a - face) / (math.pi - face))
+        return z < side + (back - side) * k
+    return cut
 
 
 H = M["hair"]
 if hair_style != "none":
-    H.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.3  # soft sheen
-    dome(5.02, 0.72, 0.74, 0.5, 4.98, H, "HairCap")
-    ring = [0.95, 1.3, 1.65, 2.0, 2.35, 2.7, 3.05, 3.4, 3.75, 4.1, 4.45, 4.8, 5.15]
-    if hair_style in ("short", "bob", "long"):
-        for i, a in enumerate((-0.75, -0.4, -0.05, 0.3, 0.62)):          # fringe, stopping above the eyes
-            lock(0.6, 5.42, a, 0.7 + 0.1 * (i % 2), 0.34, 0.2, head)
-        n = {"short": 0.55, "bob": 1.0, "long": 1.7}[hair_style]
-        for a in ring:
-            lock(0.66, 5.3, a, 0.28 if n < 1.5 else 0.12, n, 0.24 if n < 1.5 else 0.26, head)
+    H.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.5  # soft sheen, not wet
+    if hair_style == "short":
+        hair_shell("Hair", H, 0.71, 0.56, hairline(5.12, 4.75, 4.45), drop=0.6)
+    elif hair_style == "buzz":
+        hair_shell("Hair", H, 0.655, 0.47, hairline(5.08, 4.8, 4.6, wave=0), drop=0.5, thick=0.03)
+    elif hair_style == "spiky":   # short sides, swept-up front
+        hair_shell("Hair", H, 0.71, 0.58, hairline(5.14, 4.75, 4.5), drop=0.6, quiff=0.35)
+    elif hair_style == "bob":
+        hair_shell("Hair", H, 0.76, 0.58, hairline(5.12, 4.2, 4.2), drop=0.9)
+    elif hair_style == "long":
+        hair_shell("Hair", H, 0.77, 0.58, hairline(5.12, 3.35, 3.2), drop=1.8)
     elif hair_style == "curly":
-        for k in range(70):    # tight curls over the scalp, a little lower at the back
-            a = k * 2.39996; up = (k % 9) / 9
-            if math.cos(a) > 0.55 and up < 0.5:
-                continue       # keep the forehead clear
-            rr = 0.62 + 0.08 * (1 - up)
-            blob(rr * math.sin(a) * (1 - up * 0.6), -rr * math.cos(a) * (1 - up * 0.6), 5.05 + up * 0.42, 0.17, H, head)
+        hair_shell("Hair", H, 0.74, 0.66, hairline(5.14, 4.7, 4.45, wave=0.06), drop=0.6, curls=0.09, thick=0.09)
     elif hair_style == "afro":
-        dome(5.05, 1.0, 1.0, 0.95, 5.0, H, "Afro", thick=0)
-        for k in range(36):
-            a = k * 2.39996; up = (k % 6) / 6
-            blob(0.9 * math.sin(a) * (1 - up * 0.5), 0.04 - 0.9 * math.cos(a) * (1 - up * 0.5), 5.1 + up * 0.75, 0.24, H, head)
-    elif hair_style == "locs":
-        for a in ring + [0.75, 5.5]:
-            for dz, ln in ((0, 1.25), (0.12, 1.05)):
-                lock(0.64 + dz * 0.3, 5.4 + dz, a + dz, 0.2, ln, 0.1, head)
-        for a in (-0.5, 0.0, 0.5):     # a few twists falling over the forehead
-            lock(0.6, 5.5, a, 0.9, 0.38, 0.1, head)
-    elif hair_style == "spiky":
-        for k in range(16):
-            a = k * 2.39996; up = (k % 4) / 4
-            bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.2, radius2=0.01, depth=0.55, location=(0, 0, 0.27))
-            o = bpy.context.object
-            bpy.ops.object.transform_apply(location=True)
-            o.rotation_euler = (0.9 * (1 - up), 0, a)
-            o.location = (0.45 * (1 - up) * math.sin(a), -0.45 * (1 - up) * math.cos(a), 5.3 + up * 0.15)
-            bpy.ops.object.transform_apply(location=True, rotation=True)
-            finish(o, H, 0, parent=head, name="HairSpike")
+        hair_shell("Hair", H, 0.98, 0.95, hairline(5.12, 4.75, 4.6, face=1.0, wave=0.03), drop=0.5, curls=0.13, thick=0.12, cz=5.0)
+    elif hair_style == "locs":   # neat cap plus long locs hanging evenly around the sides and back
+        hair_shell("Hair", H, 0.7, 0.56, hairline(5.12, 4.8, 4.6), drop=0.5)
+        for k in range(26):
+            a = 1.15 + k * (2 * math.pi - 2.3) / 25
+            for row, (ln, rr) in enumerate(((1.15, 0.74), (0.95, 0.66))):
+                aa = a + row * 0.12
+                bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.075, depth=ln,
+                    location=(rr * math.sin(aa), -rr * math.cos(aa) + 0.03, 5.28 - row * 0.05 - ln / 2))
+                o = bpy.context.object
+                o.modifiers.new("Smooth", "SUBSURF").levels = 1
+                bpy.ops.object.modifier_apply(modifier="Smooth")
+                finish(o, H, 0, parent=head, name="Loc")
     if spec.get("bow"):
         M["bow"] = mat("bow", spec["bow"])
         for x in (-0.28, 0.28):
-            block("Bow", (0.5, 0.25, 0.42), (0.45 + x, 0.1, 5.55), M["bow"], bevel=0.1, parent=head)
-        block("BowKnot", (0.22, 0.3, 0.26), (0.45, 0.1, 5.55), M["bow"], bevel=0.06, parent=head)
-if spec.get("beard"):   # bushy chin beard below the face (the cheeks and moustache are drawn on the face)
-    M["beard"] = mat("beard", spec["beard"], rough=0.85)
-    for row in range(3):
-        for k in range(11):
-            a = -1.25 + k * 0.25
-            if abs(a) > (1.3, 0.95, 0.55)[row]:
-                continue       # narrower toward the chin
-            rr = 0.6 - row * 0.1
-            blob(rr * math.sin(a), -rr * math.cos(a) + 0.04, 4.12 - row * 0.15 - 0.08 * math.cos(a) * row, 0.17, M["beard"], head, name="Beard")
+            block("Bow", (0.5, 0.25, 0.42), (0.45 + x, 0.1, 5.62), M["bow"], bevel=0.1, parent=head)
+        block("BowKnot", (0.22, 0.3, 0.26), (0.45, 0.1, 5.62), M["bow"], bevel=0.06, parent=head)
+if spec.get("beard"):   # one full, soft beard wrapping the jaw below the mouth
+    M["beard"] = mat("beard~strands", spec["beard"], rough=0.7)
+    hair_shell("Beard", M["beard"], 0.66, 0.1, lambda ang, z: abs(ang) > 1.5 or z > 4.3, drop=0.22, curls=0.03, thick=0.1, cz=4.3)
 if spec.get("cap"):   # baseball cap, brim forward
     M["cap"] = mat("cap", spec["cap"])
-    dome(5.05, 0.76, 0.78, 0.55, 5.04, M["cap"], "Cap", thick=0.04)
+    hair_shell("Cap", M["cap"], 0.76, 0.6, lambda ang, z: z < 5.04, drop=0.1, thick=0.04, plain=True)
     block("Brim", (0.9, 0.6, 0.06), (0, -0.85, 5.12), M["cap"], bevel=0.03, parent=head)
 
+# Clothing details: collar, waistband or belt, sleeve cuffs, trouser hems, shoe soles and laces
+trim = mat("trim", shade(spec.get("jacket") or C["shirt"], 0.82))
+block("Collar", (0.95, 0.08, 0.14), (0, -0.5, 3.93), trim, bevel=0.03, parent=torso)
+if hoodie and not spec.get("jacket"):
+    block("Waistband", (2.03, 1.03, 0.2), (0, 0, 2.1), trim, bevel=0.04, parent=torso)
+else:
+    block("Belt", (2.03, 1.03, 0.16), (0, 0, 2.08), M["dark"], bevel=0.03, parent=torso)
+    block("Buckle", (0.3, 0.06, 0.13), (0, -0.53, 2.08), mat("buckle", "#c9c9c9", 0.25), bevel=0.02, parent=torso)
+lum = sum(int(C["shoes"].lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) / 3
+sole = mat("sole", "#2a2a2e" if lum > 128 else "#f4f4f4")   # contrasting sole
+cuffm = mat("cuff", shade(C["pants"], 0.8))
 for side, x in (("Left", 1.5), ("Right", -1.5)):
     arm = block(f"{side}Arm", (1, 1, 1.45), (x, 0, 3.28), M["jacket"], pivot=(x, 0, 3.8), parent=torso)
+    block(f"{side}Cuff", (1.03, 1.03, 0.16), (x, 0, 2.62), trim, bevel=0.04, parent=arm)
     block(f"{side}Hand", (0.9, 0.9, 0.6), (x, 0, 2.3), M["skin"], bevel=0.12, parent=arm)
     leg = block(f"{side}Leg", (0.98, 1, 1.7), (x / 3, 0, 1.15), M["pants"], pivot=(x / 3, 0, 2), parent=torso)
-    block(f"{side}Shoe", (1.0, 1.08, 0.32), (x / 3, -0.03, 0.16), M["shoes"], bevel=0.08, parent=leg)
+    block(f"{side}Hem", (1.0, 1.02, 0.14), (x / 3, 0, 0.38), cuffm, bevel=0.03, parent=leg)
+    block(f"{side}Pocket", (0.06, 0.5, 0.5), (x / 3 + (0.5 if x > 0 else -0.5), -0.1, 1.75), cuffm, bevel=0.02, parent=leg)
+    block(f"{side}Shoe", (1.0, 1.08, 0.32), (x / 3, -0.03, 0.18), M["shoes"], bevel=0.08, parent=leg)
+    block(f"{side}Sole", (1.02, 1.1, 0.1), (x / 3, -0.03, 0.05), sole, bevel=0.03, parent=leg)
+    for k in range(3):
+        block(f"{side}Lace", (0.4, 0.06, 0.04), (x / 3, -0.4 + k * 0.14, 0.35), mat("lace", "#ffffff"), bevel=0.01, parent=leg)
 
 exec(open("/tmp/claude-0/s/652260692880/scratchpad/chk.py").read()) if "--chk" in sys.argv else None
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_yup=True)
