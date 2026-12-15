@@ -49,22 +49,6 @@ const LOOKS = {
   night: { top: '#070b24', horizon: '#1b2450', fog: '#10163a', sunColor: '#7f9cff', sun: 0.35, sunDir: [0.3, 0.8, 0.5], hemi: 0.08, envK: 0.03 },
 };
 let curLook = '';
-// soft clouds far away (hidden at night)
-const clouds = new THREE.Group(); scene.add(clouds);
-{
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
-  for (let i = 0; i < 14; i++) {
-    const x = 50 + Math.random() * 156, y = 70 + Math.random() * 25, r = 22 + Math.random() * 26;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r); grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
-  }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  for (let i = 0; i < 12; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, opacity: 0.85, transparent: true }));
-    const a = i / 12 * Math.PI * 2 + Math.random() * 0.4, d = 380 + Math.random() * 120;
-    sp.position.set(Math.cos(a) * d, 70 + Math.random() * 60, Math.sin(a) * d); sp.scale.set(180, 90, 1); clouds.add(sp);
-  }
-}
 // look(name): switch lighting; cheap to call every frame (only changes when the name changes)
 function look(name) {
   if (name === curLook) return;
@@ -86,7 +70,6 @@ function look(name) {
     }
     scene.environment = L.env; scene.environmentIntensity = 0.55;
   } else { scene.environment = roomEnv; scene.environmentIntensity = L.envK ?? 0.3; }
-  clouds.visible = L.sun > 1;
 }
 // keep the shadow box centred on what the camera looks at
 function aimSun(target) {
@@ -398,14 +381,13 @@ function checkClips() {
   }));
   return hits;
 }
-// things that move by themselves: leaves sway, one car drives down the street, clouds drift
+// things that move by themselves: leaves sway, one car drives down the street
 const leaves = [], movers = [];
 function alive(t) {
   for (const o of leaves) { o.rotation.z = 0.03 * Math.sin(t * 1.3 + o.position.x); o.rotation.x = 0.02 * Math.sin(t * 1.7 + o.position.z); }
   for (const o of movers) o.position.z = o.userData.z0 + ((t * 9) % 260) - 130;   // loops along the road every ~29 s
-  clouds.rotation.y = t * 0.004;
 }
-const ctx = { THREE, scene, camera, renderer, load, character, caption, captionWords, look, aimSun, dof };
+const ctx = { THREE, scene, camera, renderer, ao, load, character, caption, captionWords, look, aimSun, dof };
 look('day');
 const shot = await import(new URLSearchParams(location.search).get('shot'));
 await shot.setup(ctx);

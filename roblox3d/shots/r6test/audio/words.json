@@ -1,0 +1,72 @@
+[
+{
+"w": "I",
+"s": 0.15,
+"e": 0.23,
+"who": "narrator",
+"line": 0
+},
+{
+"w": "told",
+"s": 0.23,
+"e": 0.39,
+"who": "narrator",
+"line": 0
+},
+{
+"w": "Leo",
+"s": 0.39,
+"e": 0.71,
+"who": "narrator",
+"line": 0
+},
+{
+"w": "one",
+"s": 0.71,
+"e": 0.95,
+"who": "narrator",
+"line": 0
+},
+{
+"w": "secret.",
+"s": 0.95,
+"e": 1.365,
+"who": "narrator",
+"line": 0
+},
+{
+"w": "He",
+"s": 1.765,
+"e": 1.925,
+"who": "narrator",
+"line": 1
+},
+{
+"w": "told",
+"s": 1.925,
+"e": 2.005,
+"who": "narrator",
+"line": 1
+},
+{
+"w": "the",
+"s": 2.005,
+"e": 2.165,
+"who": "narrator",
+"line": 1
+},
+{
+"w": "whole",
+"s": 2.165,
+"e": 2.325,
+"who": "narrator",
+"line": 1
+},
+{
+"w": "school.",
+"s": 2.325,
+"e": 2.777,
+"who": "narrator",
+"line": 1
+}
+]

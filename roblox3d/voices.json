@@ -38,5 +38,10 @@
   "voice": "af_heart",
   "pitch": 1.6,
   "speed": 1.12
+ },
+ "narrator": {
+  "voice": "am_puck",
+  "pitch": 1.22,
+  "speed": 1.12
  }
 }
