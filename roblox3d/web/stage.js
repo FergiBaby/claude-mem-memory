@@ -93,6 +93,14 @@ const T = {
   shingles: tex((g, p) => { const r = p / 8; for (let i = 0; i < 8; i++) for (let j = 0; j < 9; j++) { const v = 175 + rnd() * 80 | 0; g.fillStyle = `rgb(${v},${v},${v})`; const x = j * r - (i % 2) * r / 2; g.fillRect(x + 1, i * r + 1, r - 2, r - 3); } }),
   leaves: tex((g, p) => { for (let i = 0; i < 700; i++) { const v = 170 + rnd() * 85 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(rnd() * p, rnd() * p, 6, 3.5, rnd() * 3, 0, 7); g.fill(); } }),
 };
+// clothing patterns: a material named like "pants~jeans" in Blender gets this texture
+const twill = (g, p) => { speck(g, p, 6000, 2, 185, 255); g.strokeStyle = 'rgba(0,0,0,0.07)'; g.lineWidth = 2; for (let i = -p; i < p; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + p, p); g.stroke(); } };
+const PATTERN = {
+  jeans: [tex(twill), 0.8],
+  stripes: [tex((g, p) => { g.fillStyle = '#4a4a4a'; for (let i = 0; i < 4; i++) g.fillRect(0, i * p / 4, p, p / 8); }), 0.9],
+  plaid: [tex((g, p) => { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, p * 0.15, p, p * 0.3); g.fillRect(p * 0.15, 0, p * 0.3, p);
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, p * 0.7, p, 6); g.fillRect(p * 0.7, 0, 6, p); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(0, p * 0.85, p, 3); g.fillRect(p * 0.85, 0, 3, p); }), 0.9],
+};
 // material colour -> [texture, world units per tile, rotate 90°]
 const DETAIL = {
   '#62b04a': [T.grass, 4], '#3c3d44': [T.asphalt, 5], '#bdb8ae': [T.slabs, 2.5], '#bdbdbd': [T.asphalt, 3],
@@ -103,8 +111,8 @@ const DETAIL = {
   '#9a4a3a': [T.slabs, 0.8],
 };
 // box-projected UVs from world position, so every surface tiles at the same real size
-function detail(o) {
-  const d = DETAIL[o.material.name.slice(0, 7)]; if (!d) return;
+function detail(o, d = DETAIL[o.material.name.slice(0, 7)]) {
+  if (!d) return;
   const [map, size, rot] = d, pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal;
   const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), p = new THREE.Vector3(), n = new THREE.Vector3();
   const uv = new Float32Array(pos.count * 2);
@@ -151,8 +159,14 @@ const FACES = Object.fromEntries(Object.entries({
   love: { curve: 1, mouth: 0.4, blush: 1, size: 1.1 },
 }).map(([n, f]) => [n, K.map(k => f[k] ?? DEF[k])]));
 
-function drawFace(g, p, lashes) {
-  const [open, size, tilt, brow, curve, mouth, tear, blush, look, squint] = p;
+// Face styles: cute (big shiny eyes), classic (small plain black ovals, like a default game face), cool (heavy lids, smirk)
+const STYLES = { cute: { eye: 1, shine: 1, lid: 0, brow: 0, line: 17, blushK: 1 },
+  classic: { eye: 0.55, shine: 0, lid: 0, brow: 0, line: 13, blushK: 0 },
+  cool: { eye: 0.75, shine: 1, lid: 0.38, brow: 0.9, line: 15, blushK: 0.3 } };
+function drawFace(g, p, o) {
+  const st = STYLES[o.style || 'cute'], lashes = o.lashes;
+  let [open, size, tilt, brow, curve, mouth, tear, blush, look, squint] = p;
+  brow = Math.max(brow, st.brow); blush *= st.blushK;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FW, FH);
   g.setTransform(1.4, 0, 0, 1.4, -300 * 0.4, -215 * 0.4 + 22);   // features 40% bigger, nudged below the fringe, around the face centre
   g.lineCap = 'round'; g.lineJoin = 'round';
@@ -160,14 +174,16 @@ function drawFace(g, p, lashes) {
   if (blush > 0.02) { g.fillStyle = `rgba(255,105,120,${0.45 * blush})`;
     for (const x of [130, 470]) { g.beginPath(); g.ellipse(x, 300, 48, 26, 0, 0, 7); g.fill(); } }
   for (const [x, side] of [[200, -1], [400, 1]]) {
-    const rx = 42 * size, ry = 72 * size * open;
+    const rx = 42 * size * st.eye, ry = 72 * size * open * st.eye;
     g.fillStyle = g.strokeStyle = INK;
     if (ry > 6) {
       g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, 7); g.fill();
       const lx = x + look * rx * 0.35;   // shine spots follow where the eyes look
       g.fillStyle = '#fff';
-      g.beginPath(); g.ellipse(lx + rx * 0.3, ey - ry * 0.42, rx * 0.34, Math.min(rx * 0.34, ry * 0.36), 0, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(lx - rx * 0.32, ey + ry * 0.35, rx * 0.14, Math.min(rx * 0.14, ry * 0.16), 0, 0, 7); g.fill();
+      if (st.shine) { g.beginPath(); g.ellipse(lx + rx * 0.3, ey - ry * 0.42, rx * 0.34, Math.min(rx * 0.34, ry * 0.36), 0, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(lx - rx * 0.32, ey + ry * 0.35, rx * 0.14, Math.min(rx * 0.14, ry * 0.16), 0, 0, 7); g.fill(); }
+      if (st.lid) { g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.ellipse(x, ey - ry * (1.9 - st.lid * 1.6), rx * 1.6, ry, -side * 0.12, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
+        g.lineWidth = 10; g.beginPath(); g.moveTo(x - rx * 1.1, ey - ry * (0.9 - st.lid * 1.6) + side * 6); g.lineTo(x + rx * 1.1, ey - ry * (0.9 - st.lid * 1.6) - side * 6); g.stroke(); }
       if (squint > 0.02) { g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.ellipse(x, ey + ry * (1.55 - squint * 1.2), rx * 1.5, ry * 0.75, 0, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; } // lower lid: cut the eye away
     } else { g.lineWidth = 13; g.beginPath(); g.arc(x, ey + 4, rx * 1.05, 0.12 * Math.PI, 0.88 * Math.PI); g.stroke(); } // closed eye
     g.strokeStyle = INK;
@@ -175,11 +191,17 @@ function drawFace(g, p, lashes) {
       for (let i = 0; i < 3; i++) { const bx = x + side * (rx * 0.35 + i * rx * 0.3), by = top + i * 10;
         g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + side * 14, by - 10, bx + side * 22, by - 24 + i * 6); g.stroke(); } }
     if (brow > 0.02) { g.globalAlpha = Math.min(brow, 1); g.lineWidth = 19;
-      const ts = -side * tilt, by = ey - 72 * size - 22; // positive tilt raises the inner ends (worried)
+      const ts = -side * tilt, by = ey - 72 * size * st.eye - 22; // positive tilt raises the inner ends (worried)
       g.beginPath(); g.moveTo(x - 48, by + ts); g.quadraticCurveTo(x, by - 14, x + 48, by - ts); g.stroke(); g.globalAlpha = 1; }
   }
-  g.fillStyle = g.strokeStyle = INK;
   const my = 335;
+  if (o.glasses) { g.strokeStyle = o.glasses; g.lineWidth = 11;
+    for (const x of [200, 400]) { g.beginPath(); g.roundRect(x - 68, ey - 58, 136, 112, 26); g.stroke(); }
+    g.beginPath(); g.moveTo(268, ey - 12); g.quadraticCurveTo(300, ey - 26, 332, ey - 12); g.stroke(); }
+  if (o.beard) { g.strokeStyle = g.fillStyle = o.beard;   // sideburns curving into a jaw beard, plus a moustache (the mouth sits near the face's lower edge)
+    g.lineWidth = 50; g.beginPath(); g.moveTo(118, 200); g.bezierCurveTo(120, 330, 200, 385, 300, 385); g.bezierCurveTo(400, 385, 480, 330, 482, 200); g.stroke();
+    g.beginPath(); g.ellipse(300, my - 24, 86, 20, 0, Math.PI, 0); g.ellipse(300, my - 24, 86, 9, 0, 0, Math.PI); g.fill(); }
+  g.fillStyle = g.strokeStyle = INK;
   if (mouth > 0.06) {
     g.beginPath();
     if (curve > 0.3) {   // open grin: flat top, round bottom
@@ -190,12 +212,12 @@ function drawFace(g, p, lashes) {
     g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(300, my + 20 + 70 * mouth, 60, 34, 0, 0, 7); g.fill();       // tongue
     if (curve > 0.3) { g.fillStyle = '#fff'; g.fillRect(200, my - 30, 200, 26); }                                    // teeth
     g.restore();
-  } else { g.lineWidth = 17; g.beginPath(); g.moveTo(232, my - curve * 26); g.quadraticCurveTo(300, my + curve * 74, 368, my - curve * 26); g.stroke(); }
+  } else { g.lineWidth = st.line; g.beginPath(); g.moveTo(232, my - curve * 26); g.quadraticCurveTo(300, my + curve * 74, 368, my - curve * 26); g.stroke(); }
   if (tear > 0.05) { g.globalAlpha = tear; g.fillStyle = '#5cc2ff';
     for (const x of [175, 425]) { g.beginPath(); g.moveTo(x, ey + 40); g.quadraticCurveTo(x - 16, ey + 120, x, ey + 140); g.quadraticCurveTo(x + 16, ey + 120, x, ey + 40); g.fill(); }
     g.globalAlpha = 1; }
 }
-function addFace(head, lashes, seed) {
+function addFace(head, look, seed) {
   head.geometry.computeBoundingBox();
   const bb = head.geometry.boundingBox, r = (bb.max.x - bb.min.x) / 2 + 0.006, cy = (bb.max.y + bb.min.y) / 2;
   const c = document.createElement('canvas'); c.width = FW; c.height = FH;
@@ -216,17 +238,20 @@ function addFace(head, lashes, seed) {
     const p = now(t), cyc = 3.1 + seed, ph = (t + seed * 1.7) % cyc;
     if (ph < 0.16) p[0] *= Math.abs(Math.cos(ph / 0.16 * Math.PI)) ** 0.6;   // blink
     const key = p.map(v => v.toFixed(3)).join();
-    if (key !== last) { last = key; drawFace(g, p, lashes); tex.needsUpdate = true; }
+    if (key !== last) { last = key; drawFace(g, p, look); tex.needsUpdate = true; }
   };
 }
 
 let seeds = 0; const chars = [];
-async function character(url, { scale = 1, face = 'smile', lashes = false } = {}) {
+// look: { lashes, style: 'cute'|'classic'|'cool', beard: colour, glasses: colour }
+async function character(url, { scale = 1, face = 'smile', ...look } = {}) {
   const g = await load(url);
   g.scale.setScalar(scale);
+  g.updateMatrixWorld(true);
+  g.traverse(o => { if (o.isMesh && o.material.name.includes('~')) detail(o, PATTERN[o.material.name.split('~')[1].split('.')[0]]); });
   const part = n => g.getObjectByName(n);
   const rig = { root: g, torso: part('Torso'), head: part('Head'), armL: part('LeftArm'), armR: part('RightArm'), legL: part('LeftLeg'), legR: part('RightLeg') };
-  rig.face = addFace(rig.head, lashes, (seeds++ * 0.83) % 1.3); rig.face(face, 0);
+  rig.face = addFace(rig.head, look, (seeds++ * 0.83) % 1.3); rig.face(face, 0);
   chars.push(g);
   const torsoY = rig.torso.position.y;
   // walk cycle: phase in radians, amount 0..1

@@ -9,7 +9,9 @@ spec = json.load(open(args[0])) if args else {}
 out = args[1] if len(args) > 1 else "assets/hero.glb"
 
 C = {"skin": "#ffd52e", "shirt": "#d9312b", "pants": "#2d4f9e", "hair": "#2a1a12", "shoes": "#f2f2f2", **spec.get("colors", spec)}
-hair_style = spec.get("hair_style", "short")   # short | bob | none
+# short | bob | long | curly | afro | locs | spiky | buzz | none
+hair_style = spec.get("hair_style", "short")
+pattern = spec.get("pattern", {})   # e.g. {"pants": "jeans", "shirt": "stripes"}: three.js paints these
 hoodie = spec.get("hoodie", True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -26,7 +28,8 @@ def mat(name, hex_, rough=0.42):
     return m
 
 
-M = {k: mat(k, C[k]) for k in ("skin", "shirt", "pants", "hair", "shoes")}
+M = {k: mat(k + ("~" + pattern[k] if k in pattern else ""), C[k]) for k in ("skin", "shirt", "pants", "hair", "shoes")}
+M["jacket"] = mat("jacket" + ("~" + pattern["jacket"] if "jacket" in pattern else ""), spec["jacket"]) if spec.get("jacket") else M["shirt"]
 M["dark"] = mat("dark", "#1d1d22")
 M["string"] = mat("string", "#f4f4f4")
 
@@ -61,8 +64,15 @@ root = bpy.data.objects.new("Character", None)
 bpy.context.collection.objects.link(root)
 
 # Torso and hoodie details (front is -Y in Blender, +Z in three.js)
-torso = block("Torso", (2, 1, 2), (0, 0, 3), M["shirt"], pivot=(0, 0, 3), parent=root)
-if hoodie:
+torso = block("Torso", (2, 1, 2), (0, 0, 3), M["jacket"], pivot=(0, 0, 3), parent=root)
+if spec.get("jacket"):
+    block("ShirtFront", (0.75, 0.06, 1.9), (0, -0.5, 3.0), M["shirt"], bevel=0.02, parent=torso)
+    for x in (-0.42, 0.42):
+        block("Lapel", (0.12, 0.08, 1.9), (x, -0.52, 3.0), M["jacket"], bevel=0.03, parent=torso)
+if spec.get("graphic"):   # simple print on a t-shirt
+    M["graphic"] = mat("graphic", spec["graphic"])
+    block("Graphic", (0.8, 0.05, 0.55), (0, -0.51, 3.3), M["graphic"], bevel=0.1, parent=torso)
+if hoodie and not spec.get("jacket"):
     block("Pocket", (1.3, 0.06, 0.5), (0, -0.52, 2.45), M["shirt"], bevel=0.03, parent=torso)
     block("Hood", (1.7, 0.5, 0.45), (0, 0.42, 4.05), M["shirt"], bevel=0.18, parent=torso)
     for x in (-0.28, 0.28):
@@ -87,35 +97,78 @@ def lock(cx, cz, ang, tilt, length, r, parent):
     return finish(o, M["hair"], 0, parent=parent, name="HairLock")
 
 
-if hair_style != "none":
-    M["hair"].node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.3  # soft sheen
-    # Scalp: a rounded dome that hugs the top of the head
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=1, location=(0, 0.04, 5.02))
-    cap = bpy.context.object
-    cap.scale = (0.72, 0.74, 0.5)
+def blob(x, y, z, r, material, parent, name="HairCurl"):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x, y, z))
+    return finish(bpy.context.object, material, 0, parent=parent, name=name)
+
+
+def dome(cz, sx, sy, sz, cut, material, name, thick=0.06, cy=0.04):
+    """Rounded shell over the top of the head, cut off flat at height `cut`."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=1, location=(0, cy, cz))
+    o = bpy.context.object
+    o.scale = (sx, sy, sz)
     bpy.ops.object.transform_apply(scale=True)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.bisect(plane_co=(0, 0, 4.98), plane_no=(0, 0, 1), clear_inner=True)
+    bpy.ops.mesh.bisect(plane_co=(0, 0, cut), plane_no=(0, 0, 1), clear_inner=True)
     bpy.ops.object.mode_set(mode="OBJECT")
-    s = cap.modifiers.new("Thick", "SOLIDIFY"); s.thickness = 0.06
-    bpy.ops.object.modifier_apply(modifier="Thick")
-    finish(cap, M["hair"], 0, parent=head, name="HairCap")
-    long_ = hair_style == "bob"
-    # Fringe: locks sweeping across the forehead, stopping above the eyes
-    for i, a in enumerate((-0.75, -0.4, -0.05, 0.3, 0.62)):
-        lock(0.6, 5.42, a, 0.7 + 0.1 * (i % 2), 0.34, 0.2, head)
-    # Sides and back: longer for the bob
-    for a in [0.95, 1.3, 1.65, 2.0, 2.35, 2.7, 3.05, 3.4, 3.75, 4.1, 4.45, 4.8, 5.15]:
-        lock(0.66, 5.3, a, 0.28, 1.0 if long_ else 0.55, 0.24, head)
+    if thick:
+        t = o.modifiers.new("Thick", "SOLIDIFY"); t.thickness = thick
+        bpy.ops.object.modifier_apply(modifier="Thick")
+    return finish(o, material, 0, parent=head, name=name)
+
+
+H = M["hair"]
+if hair_style != "none":
+    H.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.3  # soft sheen
+    dome(5.02, 0.72, 0.74, 0.5, 4.98, H, "HairCap")
+    ring = [0.95, 1.3, 1.65, 2.0, 2.35, 2.7, 3.05, 3.4, 3.75, 4.1, 4.45, 4.8, 5.15]
+    if hair_style in ("short", "bob", "long"):
+        for i, a in enumerate((-0.75, -0.4, -0.05, 0.3, 0.62)):          # fringe, stopping above the eyes
+            lock(0.6, 5.42, a, 0.7 + 0.1 * (i % 2), 0.34, 0.2, head)
+        n = {"short": 0.55, "bob": 1.0, "long": 1.7}[hair_style]
+        for a in ring:
+            lock(0.66, 5.3, a, 0.28 if n < 1.5 else 0.12, n, 0.24 if n < 1.5 else 0.26, head)
+    elif hair_style == "curly":
+        for k in range(70):    # tight curls over the scalp, a little lower at the back
+            a = k * 2.39996; up = (k % 9) / 9
+            if math.cos(a) > 0.55 and up < 0.5:
+                continue       # keep the forehead clear
+            rr = 0.62 + 0.08 * (1 - up)
+            blob(rr * math.sin(a) * (1 - up * 0.6), -rr * math.cos(a) * (1 - up * 0.6), 5.05 + up * 0.42, 0.17, H, head)
+    elif hair_style == "afro":
+        dome(5.05, 1.0, 1.0, 0.95, 5.0, H, "Afro", thick=0)
+        for k in range(36):
+            a = k * 2.39996; up = (k % 6) / 6
+            blob(0.9 * math.sin(a) * (1 - up * 0.5), 0.04 - 0.9 * math.cos(a) * (1 - up * 0.5), 5.1 + up * 0.75, 0.24, H, head)
+    elif hair_style == "locs":
+        for a in ring + [0.75, 5.5]:
+            for dz, ln in ((0, 1.25), (0.12, 1.05)):
+                lock(0.64 + dz * 0.3, 5.4 + dz, a + dz, 0.2, ln, 0.1, head)
+        for a in (-0.5, 0.0, 0.5):     # a few twists falling over the forehead
+            lock(0.6, 5.5, a, 0.9, 0.38, 0.1, head)
+    elif hair_style == "spiky":
+        for k in range(16):
+            a = k * 2.39996; up = (k % 4) / 4
+            bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.2, radius2=0.01, depth=0.55, location=(0, 0, 0.27))
+            o = bpy.context.object
+            bpy.ops.object.transform_apply(location=True)
+            o.rotation_euler = (0.9 * (1 - up), 0, a)
+            o.location = (0.45 * (1 - up) * math.sin(a), -0.45 * (1 - up) * math.cos(a), 5.3 + up * 0.15)
+            bpy.ops.object.transform_apply(location=True, rotation=True)
+            finish(o, H, 0, parent=head, name="HairSpike")
     if spec.get("bow"):
         M["bow"] = mat("bow", spec["bow"])
         for x in (-0.28, 0.28):
             block("Bow", (0.5, 0.25, 0.42), (0.45 + x, 0.1, 5.55), M["bow"], bevel=0.1, parent=head)
         block("BowKnot", (0.22, 0.3, 0.26), (0.45, 0.1, 5.55), M["bow"], bevel=0.06, parent=head)
+if spec.get("cap"):   # baseball cap, brim forward
+    M["cap"] = mat("cap", spec["cap"])
+    dome(5.05, 0.76, 0.78, 0.55, 5.04, M["cap"], "Cap", thick=0.04)
+    block("Brim", (0.9, 0.6, 0.06), (0, -0.85, 5.12), M["cap"], bevel=0.03, parent=head)
 
 for side, x in (("Left", 1.5), ("Right", -1.5)):
-    arm = block(f"{side}Arm", (1, 1, 1.45), (x, 0, 3.28), M["shirt"], pivot=(x, 0, 3.8), parent=torso)
+    arm = block(f"{side}Arm", (1, 1, 1.45), (x, 0, 3.28), M["jacket"], pivot=(x, 0, 3.8), parent=torso)
     block(f"{side}Hand", (0.9, 0.9, 0.6), (x, 0, 2.3), M["skin"], bevel=0.12, parent=arm)
     leg = block(f"{side}Leg", (0.98, 1, 1.7), (x / 3, 0, 1.15), M["pants"], pivot=(x / 3, 0, 2), parent=torso)
     block(f"{side}Shoe", (1.0, 1.08, 0.32), (x / 3, -0.03, 0.16), M["shoes"], bevel=0.08, parent=leg)

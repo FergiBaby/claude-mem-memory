@@ -25,3 +25,12 @@ Needs: `apt-get install blender python3-numpy`, then `npm install` in this folde
 - Sets: `stage.js` adds textures to set surfaces by material colour (`DETAIL`: grass, asphalt, paving slabs, siding,
   shingles, leaves), plus soft contact shadows (GTAO). The street has shutters, porches, chimneys, bushes, flowers,
   paths and mailboxes. A new colour in a set gets a texture by adding it to `DETAIL`.
+
+## Cast of unique characters
+- Recipes in `blender/cast/*.json`. Options: `colors` (skin, shirt, pants, hair, shoes), `hair_style`
+  (short, bob, long, curly, afro, locs, spiky, buzz, none), `hoodie`, `jacket` (colour), `graphic` (t-shirt print colour),
+  `cap` (colour), `bow` (colour), `pattern` (e.g. `{"pants": "jeans", "shirt": "stripes"}`; also `plaid`).
+- Build one: `blender -b --python blender/character.py -- blender/cast/maya.json assets/maya.glb`
+- In a shot: `ctx.character('/assets/maya.glb', { face: 'happy', style: 'cute', lashes: true })`.
+  Face `style`: `classic` (small plain eyes), `cute` (big shiny eyes), `cool` (heavy lids). Extras: `beard: '#colour'`, `glasses: '#colour'`.
+- Group shot: `web/shots/cast.js` (living room, back row standing, front row sitting).
