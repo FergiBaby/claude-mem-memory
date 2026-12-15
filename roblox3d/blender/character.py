@@ -162,6 +162,15 @@ if hair_style != "none":
         for x in (-0.28, 0.28):
             block("Bow", (0.5, 0.25, 0.42), (0.45 + x, 0.1, 5.55), M["bow"], bevel=0.1, parent=head)
         block("BowKnot", (0.22, 0.3, 0.26), (0.45, 0.1, 5.55), M["bow"], bevel=0.06, parent=head)
+if spec.get("beard"):   # bushy chin beard below the face (the cheeks and moustache are drawn on the face)
+    M["beard"] = mat("beard", spec["beard"], rough=0.85)
+    for row in range(3):
+        for k in range(11):
+            a = -1.25 + k * 0.25
+            if abs(a) > (1.3, 0.95, 0.55)[row]:
+                continue       # narrower toward the chin
+            rr = 0.6 - row * 0.1
+            blob(rr * math.sin(a), -rr * math.cos(a) + 0.04, 4.12 - row * 0.15 - 0.08 * math.cos(a) * row, 0.17, M["beard"], head, name="Beard")
 if spec.get("cap"):   # baseball cap, brim forward
     M["cap"] = mat("cap", spec["cap"])
     dome(5.05, 0.76, 0.78, 0.55, 5.04, M["cap"], "Cap", thick=0.04)

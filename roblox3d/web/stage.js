@@ -144,6 +144,7 @@ const K = ['open', 'size', 'tilt', 'brow', 'curve', 'mouth', 'tear', 'blush', 'l
 const DEF = { open: 1, size: 1, tilt: 0, brow: 0, curve: 0, mouth: 0, tear: 0, blush: 0, look: 0, squint: 0 };
 const FACES = Object.fromEntries(Object.entries({
   smile: { curve: 1, blush: 0.25 },
+  grin: { curve: 1, mouth: 0.4, blush: 0.2 },
   happy: { curve: 1, mouth: 0.75, blush: 0.8, squint: 0.35, size: 1.05 },
   neutral: {},
   worried: { tilt: 16, brow: 1, curve: -0.5 },
@@ -160,9 +161,14 @@ const FACES = Object.fromEntries(Object.entries({
 }).map(([n, f]) => [n, K.map(k => f[k] ?? DEF[k])]));
 
 // Face styles: cute (big shiny eyes), classic (small plain black ovals, like a default game face), cool (heavy lids, smirk)
-const STYLES = { cute: { eye: 1, shine: 1, lid: 0, brow: 0, line: 17, blushK: 1 },
-  classic: { eye: 0.55, shine: 0, lid: 0, brow: 0, line: 13, blushK: 0 },
-  cool: { eye: 0.75, shine: 1, lid: 0.38, brow: 0.9, line: 15, blushK: 0.3 } };
+// anime (big coloured eyes, small mouth), laugh (eyes close into happy arches when smiling), blank (no face)
+const STYLES = Object.fromEntries(Object.entries({
+  cute: {}, classic: { eye: 0.55, shine: 0, line: 13, blushK: 0 },
+  cool: { eye: 0.75, lid: 0.38, brow: 0.9, line: 15, blushK: 0.3 },
+  anime: { eye: 1.05, iris: 1, line: 10, blushK: 0.6, mouthW: 0.55 },
+  laugh: { eye: 0.6, shine: 0, arcs: 1, line: 13, blushK: 0 },
+  blank: { none: 1 },
+}).map(([n, v]) => [n, { eye: 1, shine: 1, lid: 0, brow: 0, line: 17, blushK: 1, mouthW: 1, iris: 0, arcs: 0, none: 0, ...v }]));
 function drawFace(g, p, o) {
   const st = STYLES[o.style || 'cute'], lashes = o.lashes;
   let [open, size, tilt, brow, curve, mouth, tear, blush, look, squint] = p;
@@ -170,14 +176,20 @@ function drawFace(g, p, o) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FW, FH);
   g.setTransform(1.4, 0, 0, 1.4, -300 * 0.4, -215 * 0.4 + 22);   // features 40% bigger, nudged below the fringe, around the face centre
   g.lineCap = 'round'; g.lineJoin = 'round';
+  if (st.none) return;
   const INK = '#151515', ey = 200 - (size - 1) * 34;
   if (blush > 0.02) { g.fillStyle = `rgba(255,105,120,${0.45 * blush})`;
     for (const x of [130, 470]) { g.beginPath(); g.ellipse(x, 300, 48, 26, 0, 0, 7); g.fill(); } }
   for (const [x, side] of [[200, -1], [400, 1]]) {
     const rx = 42 * size * st.eye, ry = 72 * size * open * st.eye;
     g.fillStyle = g.strokeStyle = INK;
-    if (ry > 6) {
+    if (st.arcs && curve > 0.5 && ry > 6) { g.lineWidth = 15; g.beginPath(); g.arc(x, ey + 28, 44, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke(); } // happy closed eyes
+    else if (ry > 6) {
       g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, 7); g.fill();
+      if (st.iris) {   // coloured iris and pupil inside a dark outline, heavier upper lid
+        g.fillStyle = o.iris || '#3f9be8'; g.beginPath(); g.ellipse(x + look * rx * 0.2, ey + ry * 0.12, rx * 0.8, ry * 0.8, 0, 0, 7); g.fill();
+        g.fillStyle = '#0d2a4a'; g.beginPath(); g.ellipse(x + look * rx * 0.25, ey + ry * 0.18, rx * 0.42, ry * 0.45, 0, 0, 7); g.fill();
+        g.lineWidth = 12; g.beginPath(); g.ellipse(x, ey, rx * 1.08, ry * 1.02, 0, 1.08 * Math.PI, 1.92 * Math.PI); g.stroke(); }
       const lx = x + look * rx * 0.35;   // shine spots follow where the eyes look
       g.fillStyle = '#fff';
       if (st.shine) { g.beginPath(); g.ellipse(lx + rx * 0.3, ey - ry * 0.42, rx * 0.34, Math.min(rx * 0.34, ry * 0.36), 0, 0, 7); g.fill();
@@ -194,25 +206,34 @@ function drawFace(g, p, o) {
       const ts = -side * tilt, by = ey - 72 * size * st.eye - 22; // positive tilt raises the inner ends (worried)
       g.beginPath(); g.moveTo(x - 48, by + ts); g.quadraticCurveTo(x, by - 14, x + 48, by - ts); g.stroke(); g.globalAlpha = 1; }
   }
-  const my = 335;
+  const my = 305;   // the face's visible area ends just below the mouth
+  if (o.freckles) { g.fillStyle = o.freckles; for (const x of [150, 450]) for (const [dx, dy] of [[-18, 0], [0, 14], [18, 2], [-6, -14], [12, -12]]) { g.beginPath(); g.arc(x + dx, 268 + dy, 5, 0, 7); g.fill(); } }
   if (o.glasses) { g.strokeStyle = o.glasses; g.lineWidth = 11;
     for (const x of [200, 400]) { g.beginPath(); g.roundRect(x - 68, ey - 58, 136, 112, 26); g.stroke(); }
     g.beginPath(); g.moveTo(268, ey - 12); g.quadraticCurveTo(300, ey - 26, 332, ey - 12); g.stroke(); }
-  if (o.beard) { g.strokeStyle = g.fillStyle = o.beard;   // sideburns curving into a jaw beard, plus a moustache (the mouth sits near the face's lower edge)
-    g.lineWidth = 50; g.beginPath(); g.moveTo(118, 200); g.bezierCurveTo(120, 330, 200, 385, 300, 385); g.bezierCurveTo(400, 385, 480, 330, 482, 200); g.stroke();
-    g.beginPath(); g.ellipse(300, my - 24, 86, 20, 0, Math.PI, 0); g.ellipse(300, my - 24, 86, 9, 0, 0, Math.PI); g.fill(); }
+  if (o.beard) { g.fillStyle = o.beard;   // fluffy beard over cheeks and chin, with a gap for the mouth
+    g.beginPath(); g.moveTo(135, 225); g.quadraticCurveTo(165, 270, 205, my - 40); g.quadraticCurveTo(300, my - 58, 395, my - 40); g.quadraticCurveTo(435, 270, 465, 225); g.lineTo(480, 420); g.lineTo(120, 420); g.closePath(); g.fill();
+    for (let k = 0; k <= 8; k++) for (const sd of [-1, 1]) { g.beginPath(); g.arc(300 + sd * (165 - k * 2), 225 + k * 22, 26, 0, 7); g.fill(); }   // tufts along the edges
+    g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.ellipse(300, my + 12, 92, 28, 0, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
   g.fillStyle = g.strokeStyle = INK;
   if (mouth > 0.06) {
     g.beginPath();
-    if (curve > 0.3) {   // open grin: flat top, round bottom
-      const w = 70 + 20 * mouth, d = 30 + 70 * mouth;
-      g.moveTo(300 - w, my - 18); g.quadraticCurveTo(300, my - 26, 300 + w, my - 18); g.quadraticCurveTo(300 + w * 0.9, my + d, 300, my + d); g.quadraticCurveTo(300 - w * 0.9, my + d, 300 - w, my - 18);
-    } else g.ellipse(300, my + 10, 26 + 24 * mouth, 10 + 52 * mouth, 0, 0, 7);
+    const grin = curve > 0.3, w = (95 + 15 * mouth) * Math.max(st.mouthW, 0.7), d = Math.min(26 + 60 * mouth, 62);
+    if (grin) {   // wide crescent grin
+      g.moveTo(300 - w, my - 22); g.quadraticCurveTo(300, my - 8, 300 + w, my - 22); g.quadraticCurveTo(300, my + d * 2 - 22, 300 - w, my - 22);
+    } else g.ellipse(300, my + 6, 26 + 24 * mouth, 10 + 36 * mouth, 0, 0, 7);
     g.fill(); g.save(); g.clip();
-    g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(300, my + 20 + 70 * mouth, 60, 34, 0, 0, 7); g.fill();       // tongue
-    if (curve > 0.3) { g.fillStyle = '#fff'; g.fillRect(200, my - 30, 200, 26); }                                    // teeth
+    if (grin && mouth <= 0.55) {   // big toothy smile: both rows of teeth
+      g.fillStyle = '#fff'; g.fillRect(150, my - 40, 300, 120);
+      g.lineWidth = 5; g.strokeStyle = '#8a8a8a'; g.beginPath(); g.moveTo(170, my + d * 0.35 - 12); g.quadraticCurveTo(300, my + d * 0.35, 430, my + d * 0.35 - 12); g.stroke();
+      for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(300 + k * 30, my - 20); g.lineTo(300 + k * 30, my + d * 0.3); g.stroke(); }
+    } else {
+      g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(300, my + 16 + 52 * mouth, 60, 30, 0, 0, 7); g.fill();     // tongue
+      if (grin) { g.fillStyle = '#fff'; g.fillRect(150, my - 40, 300, 34); }                                           // top teeth
+    }
     g.restore();
-  } else { g.lineWidth = st.line; g.beginPath(); g.moveTo(232, my - curve * 26); g.quadraticCurveTo(300, my + curve * 74, 368, my - curve * 26); g.stroke(); }
+    if (grin) { g.strokeStyle = INK; g.lineWidth = 8; g.beginPath(); g.moveTo(300 - w, my - 22); g.quadraticCurveTo(300, my - 8, 300 + w, my - 22); g.quadraticCurveTo(300, my + d * 2 - 22, 300 - w, my - 22); g.stroke(); }
+  } else { g.lineWidth = st.line; g.beginPath(); const mw = 68 * st.mouthW; g.moveTo(300 - mw, my - curve * 26); g.quadraticCurveTo(300, my + curve * 74, 300 + mw, my - curve * 26); g.stroke(); }
   if (tear > 0.05) { g.globalAlpha = tear; g.fillStyle = '#5cc2ff';
     for (const x of [175, 425]) { g.beginPath(); g.moveTo(x, ey + 40); g.quadraticCurveTo(x - 16, ey + 120, x, ey + 140); g.quadraticCurveTo(x + 16, ey + 120, x, ey + 40); g.fill(); }
     g.globalAlpha = 1; }

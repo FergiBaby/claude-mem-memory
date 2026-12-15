@@ -34,3 +34,6 @@ Needs: `apt-get install blender python3-numpy`, then `npm install` in this folde
 - In a shot: `ctx.character('/assets/maya.glb', { face: 'happy', style: 'cute', lashes: true })`.
   Face `style`: `classic` (small plain eyes), `cute` (big shiny eyes), `cool` (heavy lids). Extras: `beard: '#colour'`, `glasses: '#colour'`.
 - Group shot: `web/shots/cast.js` (living room, back row standing, front row sitting).
+- More face styles: `anime` (big coloured eyes; `iris: '#colour'`), `laugh` (eyes close into happy arches when smiling,
+  big toothy grin), `blank` (no face). Extras: `freckles: '#colour'`. Expression `grin` = wide smile with teeth.
+  A `"beard": "#colour"` in a character recipe adds a 3D chin beard (pair it with `beard` in the face options).

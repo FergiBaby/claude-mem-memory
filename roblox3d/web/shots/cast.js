@@ -2,15 +2,15 @@
 export const duration = 3;
 const CAST = [
   // back row, standing
-  { n: 'dad', x: -5.6, z: -2.6, s: 1.08, face: 'happy', look: { style: 'classic', beard: '#3a2618' }, ry: 0.25 },
-  { n: 'jayden', x: -1.65, z: -1.4, s: 1.0, face: 'smile', look: { style: 'cool' }, ry: 0.1 },
-  { n: 'maya', x: 1.65, z: -2.6, s: 1.0, face: 'happy', look: { style: 'cute', lashes: true }, ry: -0.1 },
-  { n: 'sam', x: 5.9, z: -1.4, s: 1.05, face: 'determined', look: { style: 'cool', glasses: '#1d1d22' }, ry: -0.25 },
+  { n: 'dad', x: -5.6, z: -2.6, s: 1.08, face: 'grin', look: { style: 'cool', beard: '#1d1410' }, ry: 0.25 },
+  { n: 'jayden', x: -1.65, z: -1.4, s: 1.0, face: 'smile', look: { style: 'blank' }, ry: 0.1 },
+  { n: 'maya', x: 1.65, z: -2.6, s: 1.0, face: 'smile', look: { style: 'anime', lashes: true, iris: '#3f9be8' }, ry: -0.1 },
+  { n: 'sam', x: 5.9, z: -1.4, s: 1.05, face: 'grin', look: { style: 'laugh', glasses: '#1d1d22' }, ry: -0.25 },
   // front row, sitting on the floor
-  { n: 'kid', x: -5.1, z: 2.2, s: 0.85, face: 'shocked', look: { style: 'classic' }, ry: 0.3, sit: true },
-  { n: 'tyler', x: -1.9, z: 3.4, s: 0.9, face: 'happy', look: { style: 'classic' }, ry: 0.1, sit: true },
-  { n: 'lily', x: 2.0, z: 2.2, s: 0.85, face: 'love', look: { style: 'cute', lashes: true }, ry: -0.1, sit: true },
-  { n: 'max', x: 5.9, z: 3.4, s: 0.9, face: 'smile', look: { style: 'classic' }, ry: -0.15, sit: true },
+  { n: 'kid', x: -5.1, z: 2.2, s: 0.85, face: 'grin', look: { style: 'laugh' }, ry: 0.3, sit: true },
+  { n: 'tyler', x: -1.9, z: 3.4, s: 0.9, face: 'happy', look: { style: 'laugh' }, ry: 0.1, sit: true },
+  { n: 'lily', x: 2.0, z: 2.2, s: 0.85, face: 'smile', look: { style: 'laugh', lashes: true }, ry: -0.1, sit: true },
+  { n: 'max', x: 5.9, z: 3.4, s: 0.9, face: 'smile', look: { style: 'classic', freckles: '#a0522d' }, ry: -0.15, sit: true },
 ];
 const rigs = [];
 
