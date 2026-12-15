@@ -149,7 +149,7 @@ const PATTERN = {
   strands: [strands, 0],   // hair: uses the model's own UVs (strands run top to bottom)
   cloth: [tex(cloth), 1.0],
   jeans: [tex(twill), 0.8],
-  stripes: [tex((g, p) => { g.fillStyle = '#4a4a4a'; for (let i = 0; i < 4; i++) g.fillRect(0, i * p / 4, p, p / 8); }), 0.9],
+  stripes: [tex((g, p) => { g.fillStyle = '#4a4a4a'; for (let i = 0; i < 4; i++) g.fillRect(0, i * p / 4, p, p / 8); }), 2.0],
   plaid: [tex((g, p) => { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, p * 0.15, p, p * 0.3); g.fillRect(p * 0.15, 0, p * 0.3, p);
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, p * 0.7, p, 6); g.fillRect(p * 0.7, 0, 6, p); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(0, p * 0.85, p, 3); g.fillRect(p * 0.85, 0, 3, p); }), 0.9],
 };

@@ -21,10 +21,14 @@ Needs: `apt-get install blender python3-numpy`, then `npm install` in this folde
 ## Look upgrades (faces, hair, set detail)
 - Faces: 14 expressions in `web/stage.js` (`FACES`), drawn 40% larger on a wider face area. Check them with
   `node render.cjs web/shots/faces.js out/f.png --size 3240x1080 --snap 0.25` (top row) or `--snap 0.75` (bottom row).
-- Hair: `blender/character.py` builds a rounded scalp plus tapered locks (fringe, sides, back; longer for `"bob"`).
+- Hair: `blender/character.py` builds one smooth shell per style (`hair_shell`), with strand texture (`"strands"`) from `stage.js`.
+- Clothes: collars, cuffs, belts or waistbands, pockets, shoe soles and laces; fabric patterns via material names like `pants~jeans`.
 - Sets: `stage.js` adds textures to set surfaces by material colour (`DETAIL`: grass, asphalt, paving slabs, siding,
   shingles, leaves), plus soft contact shadows (GTAO). The street has shutters, porches, chimneys, bushes, flowers,
-  paths and mailboxes. A new colour in a set gets a texture by adding it to `DETAIL`.
+  paths, mailboxes, driveways, glass windows with curtains, glossy cars, hydrants, bins and drains.
+  A new colour in a set gets a texture by adding it to `DETAIL`.
+- Alive: daytime light comes from a sky model (`Sky.js`), clouds drift, objects named `Leaf*` sway, and the car
+  named `MovingCar` drives down the road (all in `alive(t)` in `stage.js`).
 
 ## Cast of unique characters
 - Recipes in `blender/cast/*.json`. Options: `colors` (skin, shirt, pants, hair, shoes), `hair_style`
