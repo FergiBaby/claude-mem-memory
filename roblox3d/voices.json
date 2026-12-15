@@ -1,4 +1,42 @@
 {
-  "sis": {"voice": "af_sky", "pitch": 1.55, "speed": 1.12},
-  "bro": {"voice": "am_puck", "pitch": 1.8, "speed": 1.05}
+ "sis": {
+  "voice": "af_sky",
+  "pitch": 1.55,
+  "speed": 1.12
+ },
+ "bro": {
+  "voice": "am_puck",
+  "pitch": 1.8,
+  "speed": 1.05
+ },
+ "tyler": {
+  "voice": "am_puck",
+  "pitch": 1.75,
+  "speed": 1.05
+ },
+ "dad": {
+  "voice": "am_michael",
+  "pitch": 1.12,
+  "speed": 0.98
+ },
+ "dadghost": {
+  "voice": "am_onyx",
+  "pitch": 0.92,
+  "speed": 0.85
+ },
+ "maya": {
+  "voice": "af_bella",
+  "pitch": 1.45,
+  "speed": 1.08
+ },
+ "max": {
+  "voice": "am_echo",
+  "pitch": 1.7,
+  "speed": 1.12
+ },
+ "lily": {
+  "voice": "af_heart",
+  "pitch": 1.6,
+  "speed": 1.12
+ }
 }

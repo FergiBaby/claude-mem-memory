@@ -3,7 +3,7 @@
 <style>
 @font-face{font-family:Cap;src:url(/web/fonts/montserrat-latin-800-normal.woff2) format('woff2');font-weight:800}
 html,body{margin:0;height:100%;overflow:hidden;background:#000}
-#cap{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none}
+#cap{position:fixed;left:0;right:0;top:var(--capY,50%);transform:translateY(-50%);text-align:center;pointer-events:none}
 #cap span{display:inline-block;font:800 118px/1 Cap,Arial Black,sans-serif;color:#fff;letter-spacing:1px;
 -webkit-text-stroke:16px #000;paint-order:stroke fill;filter:drop-shadow(0 7px 0 rgba(0,0,0,.45))}
 </style>

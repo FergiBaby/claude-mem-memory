@@ -44,12 +44,19 @@ scene.add(hemi, sun, sun.target);
 const LOOKS = {
   golden: { top: '#86b8ea', horizon: '#ffd97a', fog: '#f5d78e', sunColor: '#ffd08a', sun: 4.6, sunDir: [-0.6, 0.55, 0.58], hemi: 0.85 },
   day: { top: '#5aa6ee', horizon: '#cfe9ff', fog: '#cfe9ff', sunColor: '#fff4e0', sun: 2.8, sunDir: [-0.4, 0.8, 0.45], hemi: 1.2 },
+  night: { top: '#070b24', horizon: '#1b2450', fog: '#10163a', sunColor: '#7f9cff', sun: 0.35, sunDir: [0.3, 0.8, 0.5], hemi: 0.08, env: 0.03 },
 };
+let curLook = '';
+// look(name): switch lighting; cheap to call every frame (only changes when the name changes)
 function look(name) {
+  if (name === curLook) return;
+  curLook = name;
   const L = LOOKS[name];
-  scene.background = sky(L.top, L.horizon);
+  L.sky ??= sky(L.top, L.horizon);
+  scene.background = L.sky;
   scene.fog = new THREE.Fog(L.fog, 90, 420);
   sun.color.set(L.sunColor); sun.intensity = L.sun; hemi.intensity = L.hemi;
+  scene.environmentIntensity = L.env ?? 0.3;
   ctx.sunDir = new THREE.Vector3(...L.sunDir).normalize();
 }
 // keep the shadow box centred on what the camera looks at
@@ -91,6 +98,15 @@ const T = {
   slabs: tex((g, p) => { speck(g, p, 2500, 2, 215, 255); g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, p, 5); g.fillRect(0, 0, 5, p); }),
   siding: tex((g, p) => { for (let i = 0; i < 8; i++) { const y = i * p / 8; const grd = g.createLinearGradient(0, y, 0, y + p / 8); grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.85, '#e6e6e6'); grd.addColorStop(1, '#9e9e9e'); g.fillStyle = grd; g.fillRect(0, y, p, p / 8); } }),
   shingles: tex((g, p) => { const r = p / 8; for (let i = 0; i < 8; i++) for (let j = 0; j < 9; j++) { const v = 175 + rnd() * 80 | 0; g.fillStyle = `rgb(${v},${v},${v})`; const x = j * r - (i % 2) * r / 2; g.fillRect(x + 1, i * r + 1, r - 2, r - 3); } }),
+  planks: tex((g, p) => { for (let row = 0; row < 8; row++) { let x = -(row * 97 % 300);
+    while (x < p) { const w = 220 + (x * 7 + row * 13) % 160, v = 200 + (x * 3 + row * 29 + 999) % 55;
+      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, row * 64, w, 64); g.strokeStyle = 'rgba(0,0,0,0.08)'; g.lineWidth = 2;
+      for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(x, row * 64 + 8 + k * 9); g.bezierCurveTo(x + w / 3, row * 64 + 4 + k * 10, x + w * 0.6, row * 64 + 14 + k * 8, x + w, row * 64 + 8 + k * 9); g.stroke(); }
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x, row * 64, 3, 64); x += w; }
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, row * 64, p, 3); } }, 512),
+  wallpaper: tex((g, p) => { g.fillStyle = '#f2f2f2'; for (let i = 0; i < 4; i++) g.fillRect(i * p / 4, 0, p / 8, p);
+    g.fillStyle = 'rgba(0,0,0,0.06)'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(i * p / 4 + p / 16 + p / 8, j * p / 4 + p / 8, 6, 0, 7); g.fill(); } }),
+  wood: tex((g, p) => { g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2; for (let i = 0; i < 40; i++) { const y = rnd() * p; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(p / 3, y + rnd() * 10 - 5, p * 0.6, y + rnd() * 10 - 5, p, y); g.stroke(); } }),
   leaves: tex((g, p) => { for (let i = 0; i < 700; i++) { const v = 170 + rnd() * 85 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(rnd() * p, rnd() * p, 6, 3.5, rnd() * 3, 0, 7); g.fill(); } }),
 };
 // clothing patterns: a material named like "pants~jeans" in Blender gets this texture
@@ -109,6 +125,7 @@ const DETAIL = {
   '#5a5f6b': [T.shingles, 2.5, 1], '#8a4b3a': [T.shingles, 2.5, 1], '#3f4a5a': [T.shingles, 2.5, 1], '#6b5a4a': [T.shingles, 2.5, 1],
   '#4f9a3a': [T.leaves, 2], '#5aab3f': [T.leaves, 2], '#468c34': [T.leaves, 2], '#3f8a35': [T.leaves, 1.5], '#4a9a3c': [T.leaves, 1.5],
   '#9a4a3a': [T.slabs, 0.8],
+  '#a06c44': [T.planks, 8], '#c9df6e': [T.wallpaper, 3], '#8a5a35': [T.wood, 2], '#7a4a2a': [T.wood, 2], '#6b4428': [T.wood, 2],
 };
 // box-projected UVs from world position, so every surface tiles at the same real size
 function detail(o, d = DETAIL[o.material.name.slice(0, 7)]) {
@@ -127,10 +144,10 @@ function detail(o, d = DETAIL[o.material.name.slice(0, 7)]) {
   o.material.map = map; o.material.needsUpdate = true;
 }
 
-async function load(url, { scale = 1, set = false } = {}) {
+async function load(url, { scale = 1, set = false, pos = [0, 0, 0] } = {}) {
   const g = (await loader.loadAsync(url)).scene;
-  g.scale.setScalar(scale);
-  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.scale.setScalar(scale); g.position.set(...pos);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = !/^(Wall|Ceiling|Crown|Wainscot|Rail|Panel)/.test(o.name); o.receiveShadow = true; } }); // the sun reaches inside rooms
   scene.add(g);
   if (set) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) { setBoxes.push(ownBox(o)); detail(o); } }); }
   return g;
@@ -252,12 +269,13 @@ function addFace(head, look, seed) {
   const now = t => { const k = Math.min(Math.max((t - start) / 0.18, 0), 1), e = k * k * (3 - 2 * k);
     return FACES[target].map((v, i) => from[i] + (v - from[i]) * e); };
   // face(name, t): blend to an expression over 0.18 s; eyes blink on their own every few seconds
-  return (name, t) => {
+  return (name, t, talk = 0) => {
     if (t - lastT > 0.1 || t < lastT) { target = name; from = FACES[name]; start = -9; } // a jump (a still): no blend
     else if (name !== target) { from = now(t); target = name; start = t; }
     lastT = t;
     const p = now(t), cyc = 3.1 + seed, ph = (t + seed * 1.7) % cyc;
     if (ph < 0.16) p[0] *= Math.abs(Math.cos(ph / 0.16 * Math.PI)) ** 0.6;   // blink
+    if (talk) p[5] = Math.max(p[5], talk * 0.5);                              // mouth moving with the words
     const key = p.map(v => v.toFixed(3)).join();
     if (key !== last) { last = key; drawFace(g, p, look); tex.needsUpdate = true; }
   };
@@ -274,7 +292,26 @@ async function character(url, { scale = 1, face = 'smile', ...look } = {}) {
   const rig = { root: g, torso: part('Torso'), head: part('Head'), armL: part('LeftArm'), armR: part('RightArm'), legL: part('LeftLeg'), legR: part('RightLeg') };
   rig.face = addFace(rig.head, look, (seeds++ * 0.83) % 1.3); rig.face(face, 0);
   chars.push(g);
-  const torsoY = rig.torso.position.y;
+  const torsoY = rig.torso.position.y, sd = seeds * 1.37;
+  // rest(): every joint back to its neutral pose (call at the start of each frame, then add poses on top)
+  rig.rest = () => { for (const k of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) rig[k].rotation.set(0, 0, 0); rig.torso.position.y = torsoY; };
+  // act(face, t, words): expression, mouth moving on this character's words (rig.who), and talking gestures
+  rig.act = (face, t, words = []) => {
+    let flap = 0, d = 9;
+    for (const w of words) if (w.who === rig.who) {
+      d = Math.min(d, t < w.s ? w.s - t : t > w.e ? t - w.e : 0);
+      if (t >= w.s && t <= w.e) { const n = Math.max(1, Math.round(w.w.replace(/[^a-z]/gi, '').length / 3)); flap = Math.abs(Math.sin(Math.PI * n * (t - w.s) / Math.max(w.e - w.s, 0.05))); }
+    }
+    rig.face(face, t, flap);
+    const env = Math.max(0, 1 - d / 0.4) ** 2 * (rig.gestures ?? 1);   // eases in and out around each line
+    if (!env) return;
+    rig.head.rotation.x += env * 0.07 * Math.sin(t * 8.5);
+    rig.head.rotation.y += env * 0.09 * Math.sin(t * 1.9 + sd);
+    rig.torso.rotation.y += env * 0.05 * Math.sin(t * 1.4 + sd);
+    rig.armR.rotation.x -= env * (0.55 + 0.35 * Math.sin(t * 3.3 + sd));
+    rig.armR.rotation.z += env * 0.12 * Math.sin(t * 2.1);
+    rig.armL.rotation.x -= env * 0.18 * (1 + Math.sin(t * 2.7 + sd));
+  };
   // walk cycle: phase in radians, amount 0..1
   rig.walk = (phase, amt = 1) => {
     const s = Math.sin(phase) * 0.65 * amt;
@@ -302,6 +339,7 @@ function captionWords(words, t, offset = 0) {
 // Any body part inside another character, or inside a set piece (more than resting on a floor), is a clip.
 function checkClips() {
   const parts = chars.map(c => { c.updateMatrixWorld(true); const l = [];
+    if (!c.visible) return l;
     c.traverse(o => { if (o.isMesh && !o.userData.decal) l.push([o.name, ownBox(o).expandByScalar(-0.03)]); }); return l; });
   const hits = [], I = new THREE.Box3();
   parts.forEach((pa, i) => pa.forEach(([n, b]) => {

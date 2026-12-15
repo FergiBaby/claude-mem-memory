@@ -37,3 +37,13 @@ Needs: `apt-get install blender python3-numpy`, then `npm install` in this folde
 - More face styles: `anime` (big coloured eyes; `iris: '#colour'`), `laugh` (eyes close into happy arches when smiling,
   big toothy grin), `blank` (no face). Extras: `freckles: '#colour'`. Expression `grin` = wide smile with teeth.
   A `"beard": "#colour"` in a character recipe adds a 3D chin beard (pair it with `beard` in the face options).
+
+## Making an episode (example: Episode 1 "The Yellow Door")
+1. Script: `shots/episode1/lines.json` — `[{who, text, gap}]` (`gap` = pause before the line). Voices live in `voices.json`.
+2. Voices + word timing: `~/claude-animation-skills/kit/.venv/bin/python -I voice.py shots/episode1`
+3. Music + sound effects (made from scratch, cued from the word times): `~/claude-animation-skills/kit/.venv/bin/python -I shots/episode1/mix.py`
+4. Shots: `web/shots/episode1.js` — a list of shots, each starting when a line (or word) starts. Talking: give a rig
+   `who` and call `rig.act(face, t, WORDS)` each frame (mouth moves on that character's words, plus head nods and hand gestures).
+   Call `rig.rest()` at the start of each frame. Living room set: `blender/set_house.py` (yellow door, stairs, couch...).
+5. Check and record: `node render.cjs web/shots/episode1.js out/episode1.mp4 --check`, then without `--check`.
+   About 40 seconds of video takes roughly 40 to 60 minutes to record.

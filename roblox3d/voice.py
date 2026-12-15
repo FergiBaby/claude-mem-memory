@@ -1,6 +1,6 @@
 # Voices every line of a shot with each character's own voice, pitched up like the reference channels, and times every word.
 # Run with the kit's Python:  ~/claude-animation-skills/kit/.venv/bin/python -I voice.py shots/<name>
-# Reads <shot>/lines.json: [{"who": "sis", "text": "...", "at": 0.25}]  ("at" = start time in seconds, optional)
+# Reads <shot>/lines.json: [{"who": "sis", "text": "...", "at": 0.25, "gap": 0.3}]  ("at" = earliest start, "gap" = pause before; both optional)
 # Writes <shot>/audio/vo.wav and <shot>/audio/words.json: [{"w", "s", "e", "who"}] in shot time.
 import json, os, subprocess, sys, tempfile, shutil
 import numpy as np, soundfile as sf
@@ -38,9 +38,9 @@ for i, ln in enumerate(lines):
                     f"rubberband=pitch={v.get('pitch', 1.3)}:formant=shifted,volume=1.4", "-ar", str(SR), hi], check=True)
     os.remove(raw)
     a, _ = sf.read(hi)
-    start = max(t, ln.get("at", t))
+    start = max(t + ln.get("gap", 0), ln.get("at", 0))   # "gap" = extra pause before the line
     ws = wordtimer.timings(hi, ln["text"])
-    allwords += [{**w, "s": round(w["s"] + start, 3), "e": round(w["e"] + start, 3), "who": ln["who"]} for w in ws]
+    allwords += [{**w, "s": round(w["s"] + start, 3), "e": round(w["e"] + start, 3), "who": ln["who"], "line": i} for w in ws]
     clips.append((start, a))
     t = start + len(a) / SR + 0.15
 
