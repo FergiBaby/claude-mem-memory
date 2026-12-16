@@ -10,7 +10,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const easeOut = k => 1 - (1 - Math.min(Math.max(k, 0), 1)) ** 3;
 const backOut = k => (k = Math.min(Math.max(k, 0), 1), 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2);   // eases in with a small overshoot
 let me, leo, kids, capEl, sky, clouds;
-const SUN = [-0.94, 0.09, -0.25];   // sunset: sun just above the horizon on the left, so the sky there glows and faces get warm side light
+const SUN = [-0.93, 0.16, -0.2];   // sunset: sun just above the horizon on the left, so the sky there glows and faces get warm side light
 
 export async function setup(ctx) {
   const { THREE, scene } = ctx;
@@ -23,11 +23,11 @@ export async function setup(ctx) {
   // realistic sun: physical sky (sun disc, haze), warm low sun, soft wide-penumbra shadows, gentle exposure
   const sunDir = new THREE.Vector3(...SUN).normalize(); ctx.sunDir = sunDir;
   sky = new Sky(); sky.scale.setScalar(500);
-  Object.assign(sky.material.uniforms, { turbidity: { value: 12 }, rayleigh: { value: 3.5 }, mieCoefficient: { value: 0.015 }, mieDirectionalG: { value: 0.92 } });
+  Object.assign(sky.material.uniforms, { turbidity: { value: 9 }, rayleigh: { value: 2.6 }, mieCoefficient: { value: 0.012 }, mieDirectionalG: { value: 0.9 } });
   sky.material.uniforms.sunPosition.value.copy(sunDir); scene.add(sky); scene.background = null;
   const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(100); sky2.material.uniforms = sky.material.uniforms; envScene.add(sky2);
   scene.environment = new THREE.PMREMGenerator(ctx.renderer).fromScene(envScene).texture; scene.environmentIntensity = 0.5;
-  ctx.renderer.toneMappingExposure = 0.72;
+  ctx.renderer.toneMappingExposure = 0.62;
   ctx.renderer.shadowMap.type = THREE.VSMShadowMap;
   scene.traverse(o => {
     if (o.isHemisphereLight) { o.intensity = 0.4; o.color.set('#9a9cd8'); o.groundColor.set('#5a4a30'); }   // cool purple-blue fill from the evening sky
@@ -52,8 +52,8 @@ export async function setup(ctx) {
         float lit = fbm(uv + normalize(sun.xz) * 0.09);
         float shade = clamp(0.62 + (d - lit) * 5.0, 0.35, 1.0);
         float glow = pow(max(dot(vDir, sun), 0.0), 6.0);
-        vec3 col = mix(vec3(0.32, 0.24, 0.36), vec3(1.4, 0.68, 0.38), shade) + glow * vec3(1.6, 0.7, 0.25) * (1.0 - cover * 0.5);   // orange tops, violet undersides
-        gl_FragColor = vec4(col, cover * smoothstep(0.0, 0.22, vDir.y) * 0.95);
+        vec3 col = mix(vec3(0.45, 0.38, 0.5), vec3(1.5, 0.95, 0.62), shade) + glow * vec3(1.6, 0.8, 0.35) * (1.0 - cover * 0.5);   // orange tops, violet undersides
+        gl_FragColor = vec4(col * 1.6, cover * smoothstep(0.0, 0.22, vDir.y) * 0.95);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

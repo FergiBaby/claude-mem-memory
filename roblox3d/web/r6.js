@@ -360,7 +360,7 @@ export function makeR6(THREE, o) {
   const face = name => {
     if (name === cur) return; cur = name;
     hg.setTransform(1, 0, 0, 1, 0, 0); hg.fillStyle = skin; hg.fillRect(0, 0, HW, HH);
-    hg.setTransform(pxPer * 0.78, 0, 0, -pxPer * 0.78, HW / 2, HH * (1 - vAt(eyeY)));   // features sized to the head
+    hg.setTransform(pxPer, 0, 0, -pxPer, HW / 2, HH * (1 - vAt(eyeY)));
     hg.skin = skin; hg.strokeStyle = '#000'; hg.fillStyle = '#000'; hg.lineCap = 'round'; hg.lineJoin = 'round';
     FACES[name](hg); headTex.needsUpdate = true;
   };
