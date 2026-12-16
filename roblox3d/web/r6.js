@@ -167,7 +167,21 @@ function printArt(g, W, H) {
 
 // ---------- faces: thick black drawn lines, in head units (studs), +y up ----------
 const FACES = {
-  calm(g) { dotEyes(g); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.12, 0.12, -2.4, -0.7); g.stroke(); },
+  calm(g, o) { dotEyes(g); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.12, 0.12, -2.4, -0.7); g.stroke(); },
+  neutral(g, o) { dotEyes(g); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.moveTo(-0.09, -0.24); g.lineTo(0.09, -0.24); g.stroke(); },
+  smile(g, o) { dotEyes(g); if (o) return grinShape(g, 0.13, 0.13); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.1, 0.15, -2.5, -0.64); g.stroke(); },
+  grin(g, o) { dotEyes(g); grinShape(g, 0.19, o ? 0.2 : 0.15); },
+  determined(g, o) { dotEyes(g); brows(g, 0.05); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.moveTo(-0.1, -0.24); g.quadraticCurveTo(0.03, -0.27, 0.12, -0.2); g.stroke(); },
+  angry(g, o) { dotEyes(g); brows(g, 0.09); if (o) return talk(g, 0.11); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.34, 0.13, 0.65, 2.5); g.stroke(); },
+  worried(g, o) { dotEyes(g); brows(g, -0.06); if (o) return talk(g); g.lineWidth = 0.032; g.beginPath(); g.moveTo(-0.1, -0.24); g.bezierCurveTo(-0.04, -0.2, 0.0, -0.28, 0.05, -0.24); g.quadraticCurveTo(0.08, -0.21, 0.11, -0.25); g.stroke(); },
+  scared(g, o) {
+    for (const s of [-1, 1]) {
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.15, 0.05, 0.075, 0.085, 0, 0, 7); g.fill(); g.lineWidth = 0.03; g.stroke();
+      g.fillStyle = '#000'; g.beginPath(); g.arc(s * 0.15, 0.04, 0.022, 0, 7); g.fill();
+    }
+    brows(g, -0.07); g.fillStyle = '#0b0b0b'; g.beginPath(); g.ellipse(0, -0.25, 0.05, o ? 0.075 : 0.045, 0, 0, 7); g.fill();
+  },
+  blank() {},
   smug(g) {
     for (const s of [-1, 1]) {
       g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.17, 0.05, 0.09, 0.06, 0, 0, 7); g.fill(); g.lineWidth = 0.026; g.stroke();
@@ -196,6 +210,13 @@ const FACES = {
     mouthOpen(g, 0.03, -0.25, 0.1, 0.11, -0.25);
   },
 };
+FACES.shocked = FACES.shock;
+function brows(g, k) { g.lineWidth = 0.035; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 0.07, 0.17 - k); g.lineTo(s * 0.22, 0.17 + k); g.stroke(); } }   // k > 0 angry, k < 0 worried
+function talk(g, w = 0.085) { mouthOpen(g, 0, -0.25, w, 0.075); }
+function grinShape(g, w, h) {                            // wide open grin with a row of top teeth
+  g.beginPath(); g.moveTo(-w, -0.15); g.lineTo(w, -0.15); g.quadraticCurveTo(w * 0.9, -0.15 - h * 1.4, 0, -0.15 - h * 1.35); g.quadraticCurveTo(-w * 0.9, -0.15 - h * 1.4, -w, -0.15); g.closePath();
+  g.fillStyle = '#0b0b0b'; g.fill(); g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(-w, -0.15 - h * 0.35, 2 * w, h * 0.35); g.restore(); g.lineWidth = 0.03; g.stroke();
+}
 function dotEyes(g) { g.fillStyle = '#000'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 0.15, 0.05, 0.038, 0.055, 0, 0, 7); g.fill(); } }
 function mouthOpen(g, x, y, w, h, tilt = 0) {           // open screaming mouth with top teeth
   g.save(); g.translate(x, y); g.rotate(tilt);
@@ -239,7 +260,8 @@ function hair(THREE, o) {
   };
   // styles: swept fringe (default), slick (combed back from the forehead), spiky (short pieces pointing out),
   // part (middle part with curtain bangs; add hang for long hair)
-  const n = o.locks || 150, sweep = o.sweep ?? 0.5, hang = o.hang || 0, style = o.style || 'swept';
+  // buzz (just a short cropped cap), curly (many short twisting curls), bowl = swept with sweep 0
+  const n = o.style === 'buzz' ? 0 : o.locks || 150, sweep = o.sweep ?? 0.5, hang = o.hang || 0, style = o.style || 'swept';
   for (let L = 0; L < n; L++) {
     const phi = rnd() * Math.PI * 2, front = Math.max(Math.cos(phi), 0), p = phi > Math.PI ? phi - 2 * Math.PI : phi;
     let s = dirOf(phi + R(-0.3, 0.3), R(1.05, 1.45)).add(new V(0, 0, -0.25)).normalize();
@@ -249,7 +271,7 @@ function hair(THREE, o) {
       s = dirOf(phi, line(phi) + R(0.02, 0.12));
       ePhi = p + Math.sign(p || 1) * R(1.7, 2.3); ePhi = Math.sign(ePhi) * Math.min(Math.abs(ePhi), Math.PI); eEl = R(-0.3, 0.1);
     }
-    if (style === 'spiky') { const el = R(line(phi) + 0.15, 1.5); s = dirOf(phi, el); ePhi = phi + R(-0.2, 0.2); eEl = el - R(0.12, 0.25); }
+    if (style === 'spiky' || style === 'curly') { const el = R(line(phi) + 0.15, 1.5); s = dirOf(phi, el); ePhi = phi + R(-0.2, 0.2); eEl = el - R(0.12, 0.25); }
     const e = dirOf(ePhi, eEl), layer = R(0.0, 0.07) + 0.04 * (1 - Math.abs(eEl)) + (style === 'slick' ? 0.05 : 0), pts = [];
     const s1 = s.clone(), ang = s1.angleTo(e), axis = new V().crossVectors(s1, e).normalize();
     for (let i = 0; i <= K; i++) {
@@ -257,7 +279,10 @@ function hair(THREE, o) {
       pts.push(C.clone().add(surf(d).multiplyScalar(1 + layer + 0.05 * Math.sin(Math.PI * t))));
     }
     const last = pts[K], dir = last.clone().sub(pts[K - 1]).normalize(), out = last.clone().sub(C).setY(0).normalize();
-    if (style === 'spiky') {   // short piece that points up and out
+    if (style === 'curly') {   // short twisting curl
+      const up = last.clone().sub(C).normalize().add(new V(0, 0.15, 0)).normalize(), len = R(0.12, 0.22), tw = () => new V(R(-1, 1), R(-1, 1), R(-1, 1)).multiplyScalar(0.07);
+      pts.push(last.clone().addScaledVector(up, len * 0.5).add(tw()), last.clone().addScaledVector(up, len).add(tw()));
+    } else if (style === 'spiky') {   // short piece that points up and out
       const up = last.clone().sub(C).normalize().add(new V(0, 0.6, 0)).normalize(), len = R(0.25, 0.45);
       pts.push(last.clone().addScaledVector(up, len * 0.5), last.clone().addScaledVector(up, len).addScaledVector(dir, 0.08));
     } else if (hang && Math.cos(phi) < 0.55) {   // long hair falls straight down past the shoulders
@@ -267,7 +292,7 @@ function hair(THREE, o) {
       const tip = R(0.1, 0.22) * (1 - 0.5 * front), side = new V(Math.cos(phi), 0, -Math.sin(phi)).multiplyScalar(Math.sign(sweep) * front * 0.12);   // pointed tip flicks out (sideways on the fringe)
       pts.push(last.clone().addScaledVector(dir, tip * 0.5).addScaledVector(out, 0.02).addScaledVector(side, 0.5), last.clone().addScaledVector(dir, tip).addScaledVector(out, R(0.03, 0.08)).add(side));
     }
-    addLock(pts, style === 'spiky' ? R(0.2, 0.3) : R(0.17, 0.27), R(0.8, 1.15));
+    addLock(pts, style === 'spiky' || style === 'curly' ? R(0.2, 0.3) : R(0.17, 0.27), R(0.8, 1.15));
   }
   // under-cap so no scalp shows between clumps
   const cap = [], capN = [], capUV = [], capI = [], CP = 64, CE = 12;
@@ -288,7 +313,7 @@ function hair(THREE, o) {
   g2.setAttribute('uv', new THREE.Float32BufferAttribute(capUV, 2)); g2.setIndex(capI);
   const m1 = new THREE.MeshPhysicalMaterial({ color: o.color, map, roughness: 0.42, vertexColors: true, side: THREE.DoubleSide,
     anisotropy: 0.8, anisotropyRotation: Math.PI / 2, sheen: 0.5, sheenRoughness: 0.45, sheenColor: shade(o.color, 1.6) });   // stretched highlight along the strands
-  const m2 = new THREE.MeshStandardMaterial({ color: shade(o.color, 0.55), map, roughness: 0.7 });
+  const m2 = new THREE.MeshStandardMaterial({ color: shade(o.color, style === 'buzz' ? 0.85 : 0.55), map, roughness: 0.7 });
   const grp = new THREE.Group(); const a = new THREE.Mesh(g1, m1), b = new THREE.Mesh(g2, m2);
   a.castShadow = b.castShadow = true; grp.add(a, b); return grp;
 }
@@ -316,9 +341,10 @@ export function makeR6(THREE, o) {
   }
   // torso (the top layer is the body: jackets hang a little lower over the jeans)
   const torso = part(THREE, 2.1, 2.1, 1.1, boxTex(THREE, 2.1, 2.1, 1.1, (g, W, H, f) => top(g, W, H, 'torso', f, o.top)), 0.08);
-  torso.position.y = 2.97; root.add(torso);
+  const upper = new THREE.Group(); upper.position.y = 2; root.add(upper);
+  torso.position.y = 0.97; upper.add(torso);
   const limb = (x, y, kind) => {
-    const pivot = new THREE.Group(); pivot.position.set(x, y, 0); root.add(pivot);
+    const pivot = new THREE.Group(); pivot.position.set(x, kind === 'arm' ? y - 2 : y, 0); (kind === 'arm' ? upper : root).add(pivot);
     if (kind === 'arm') {
       const arm = part(THREE, 1, 2, 1, skinM); arm.position.y = -0.5; pivot.add(arm);
       const nm = x > 0 ? 'armL' : 'armR';
@@ -352,18 +378,47 @@ export function makeR6(THREE, o) {
   const headTex = new THREE.CanvasTexture(hc); headTex.colorSpace = THREE.SRGBColorSpace; headTex.anisotropy = 8;
   const headM = new THREE.MeshPhysicalMaterial({ map: headTex, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.45 });
   const headMesh = new THREE.Mesh(headGeo, headM); headMesh.castShadow = true;
-  const head = new THREE.Group(); head.position.y = 4.0; head.add(headMesh); root.add(head);
+  const head = new THREE.Group(); head.position.y = 2.0; head.add(headMesh); upper.add(head);
   if (o.hair) head.add(hair(THREE, o.hair));
   const pxPer = HW / (2 * Math.PI * r), eyeY = 0.6;                // face centre height on the head
   const vAt = y => (r - rr + Math.PI / 2 * rr + (y - rr)) / Lp;      // texture v for a height on the straight side
   let cur = '';
-  const face = name => {
-    if (name === cur) return; cur = name;
+  const face = (name, open = 0) => {
+    if (name + open === cur) return; cur = name + open;
     hg.setTransform(1, 0, 0, 1, 0, 0); hg.fillStyle = skin; hg.fillRect(0, 0, HW, HH);
     hg.setTransform(pxPer, 0, 0, -pxPer, HW / 2, HH * (1 - vAt(eyeY)));
     hg.skin = skin; hg.strokeStyle = '#000'; hg.fillStyle = '#000'; hg.lineCap = 'round'; hg.lineJoin = 'round';
-    FACES[name](hg); headTex.needsUpdate = true;
+    FACES[name](hg, open); headTex.needsUpdate = true;
   };
   face(o.face || 'calm');
-  return { root, torso, head, armL, armR, legL, legR, face };
+  const rig = { root, torso: upper, head, armL, armR, legL, legR, face, gestures: 1, who: '' };
+  // rest(): every joint back to neutral (call each frame, then pose on top)
+  rig.rest = () => { for (const k of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) rig[k].rotation.set(0, 0, 0); upper.position.y = 2; upper.scale.set(1, 1, 1); };
+  // act(face, t, words): expression, mouth opening on this character's own words (rig.who), talking gestures
+  const sd = (o.seed || 7) * 1.37;
+  rig.act = (name, t, words = []) => {
+    let flap = 0, d = 9;
+    for (const w of words) if (w.who === rig.who) {
+      d = Math.min(d, t < w.s ? w.s - t : t > w.e ? t - w.e : 0);
+      if (t >= w.s && t <= w.e) { const n = Math.max(1, Math.round(w.w.replace(/[^a-z]/gi, '').length / 3)); flap = Math.abs(Math.sin(Math.PI * n * (t - w.s) / Math.max(w.e - w.s, 0.05))); }
+    }
+    face(name, flap > 0.35 ? 1 : 0);
+    const b = Math.sin(t * 2.2 + sd);   // breathing, always
+    upper.scale.y = 1 + 0.006 * b; rig.head.rotation.x += 0.015 * b;
+    const env = Math.max(0, 1 - d / 0.4) ** 2 * rig.gestures;   // talking gestures ease in and out around each line
+    if (!env) return;
+    rig.head.rotation.x += env * 0.07 * Math.sin(t * 8.5);
+    rig.head.rotation.y += env * 0.09 * Math.sin(t * 1.9 + sd);
+    upper.rotation.y += env * 0.05 * Math.sin(t * 1.4 + sd);
+    armR.rotation.x -= env * (0.55 + 0.35 * Math.sin(t * 3.3 + sd));
+    armR.rotation.z -= env * 0.12 * (1 + Math.sin(t * 2.1));
+    armL.rotation.x -= env * 0.18 * (1 + Math.sin(t * 2.7 + sd));
+  };
+  // walk(phase, amount): legs and arms swing, body bobs
+  rig.walk = (phase, amt = 1) => {
+    const w = Math.sin(phase) * 0.6 * amt;
+    legL.rotation.x = w; legR.rotation.x = -w; armL.rotation.x = -w * 0.8; armR.rotation.x = w * 0.8;
+    root.position.y += Math.abs(Math.cos(phase)) * 0.1 * amt;   // callers set the position each frame first
+  };
+  return rig;
 }
