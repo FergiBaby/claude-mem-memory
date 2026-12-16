@@ -218,7 +218,7 @@ function hair(THREE, o) {
   // where the hair stops: up on the forehead, over the ears at the sides, at the nape behind
   const line = phi => { const f = Math.max(Math.cos(phi), 0) ** 1.5, b = Math.max(-Math.cos(phi), 0); return 0.66 * f - 0.6 * b - 0.05 * (1 - f - b); };
   const pos = [], nor = [], uv = [], col = [], idx = [];
-  const K = 16, S = 8;
+  const K = 22, S = 10;
   const addLock = (pts, w0, tone) => {
     const base = pos.length / 3;
     for (let i = 0; i < pts.length; i++) {
@@ -275,7 +275,8 @@ function hair(THREE, o) {
   const g2 = new THREE.BufferGeometry();
   g2.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(capN, 3));
   g2.setAttribute('uv', new THREE.Float32BufferAttribute(capUV, 2)); g2.setIndex(capI);
-  const m1 = new THREE.MeshStandardMaterial({ color: o.color, map, roughness: 0.5, vertexColors: true, side: THREE.DoubleSide });
+  const m1 = new THREE.MeshPhysicalMaterial({ color: o.color, map, roughness: 0.42, vertexColors: true, side: THREE.DoubleSide,
+    anisotropy: 0.8, anisotropyRotation: Math.PI / 2, sheen: 0.5, sheenRoughness: 0.45, sheenColor: shade(o.color, 1.6) });   // stretched highlight along the strands
   const m2 = new THREE.MeshStandardMaterial({ color: shade(o.color, 0.55), map, roughness: 0.7 });
   const grp = new THREE.Group(); const a = new THREE.Mesh(g1, m1), b = new THREE.Mesh(g2, m2);
   a.castShadow = b.castShadow = true; grp.add(a, b); return grp;
@@ -287,15 +288,21 @@ function boxTex(THREE, w, h, d, paint) {    // one canvas per face: order +x, -x
   return faces.map(([f, fw, fh]) => {
     const [c, g] = canvas(fw * P, fh * P); paint(g, c.width, c.height, f);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, bumpMap: t, bumpScale: 1.6 });   // seams, ribs and folds catch the light
   });
 }
 function part(THREE, w, h, d, mats, r = 0.06) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mats); m.castShadow = m.receiveShadow = true; return m; }
 
 export function makeR6(THREE, o) {
   seed = o.seed || 7;
-  const skin = o.skin || '#f3cba5', skinM = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.6 });
+  const skin = o.skin || '#f3cba5', skinM = new THREE.MeshPhysicalMaterial({ color: skin, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.45 });
   const root = new THREE.Group();
+  {   // soft contact shadow where the feet meet the ground
+    const [c, g] = canvas(256, 256), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    m.name = 'contact'; m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.renderOrder = -1; root.add(m);
+  }
   // torso (the top layer is the body: jackets hang a little lower over the jeans)
   const torso = part(THREE, 2.1, 2.1, 1.1, boxTex(THREE, 2.1, 2.1, 1.1, (g, W, H, f) => top(g, W, H, 'torso', f, o.top)), 0.08);
   torso.position.y = 2.97; root.add(torso);
@@ -332,7 +339,7 @@ export function makeR6(THREE, o) {
   const headGeo = new THREE.LatheGeometry(prof, 72, Math.PI);   // front (+z) lands in the middle of the texture
   const HW = 2048, HH = Math.round(HW * Lp / (2 * Math.PI * r)), [hc, hg] = canvas(HW, HH);
   const headTex = new THREE.CanvasTexture(hc); headTex.colorSpace = THREE.SRGBColorSpace; headTex.anisotropy = 8;
-  const headM = new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.55 });
+  const headM = new THREE.MeshPhysicalMaterial({ map: headTex, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.45 });
   const headMesh = new THREE.Mesh(headGeo, headM); headMesh.castShadow = true;
   const head = new THREE.Group(); head.position.y = 4.0; head.add(headMesh); root.add(head);
   if (o.hair) head.add(hair(THREE, o.hair));
