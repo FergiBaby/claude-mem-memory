@@ -237,26 +237,37 @@ function hair(THREE, o) {
       const a = base + i * (S + 1) + k, b = a + S + 1; idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
   };
-  const n = o.locks || 150, sweep = o.sweep ?? 0.5, hang = o.hang || 0;
+  // styles: swept fringe (default), slick (combed back from the forehead), spiky (short pieces pointing out),
+  // part (middle part with curtain bangs; add hang for long hair)
+  const n = o.locks || 150, sweep = o.sweep ?? 0.5, hang = o.hang || 0, style = o.style || 'swept';
   for (let L = 0; L < n; L++) {
-    const phi = rnd() * Math.PI * 2, front = Math.max(Math.cos(phi), 0);
-    const s = dirOf(phi + R(-0.3, 0.3), R(1.05, 1.45)).add(new V(0, 0, -0.25)).normalize();
-    const ePhi = phi + sweep * front * R(0.6, 1.2) + R(-0.15, 0.15), eEl = line(phi) - R(0.0, 0.1);
-    const e = dirOf(ePhi, eEl), layer = R(0.0, 0.07) + 0.04 * (1 - Math.abs(eEl)), pts = [];
+    const phi = rnd() * Math.PI * 2, front = Math.max(Math.cos(phi), 0), p = phi > Math.PI ? phi - 2 * Math.PI : phi;
+    let s = dirOf(phi + R(-0.3, 0.3), R(1.05, 1.45)).add(new V(0, 0, -0.25)).normalize();
+    let ePhi = phi + sweep * front * R(0.6, 1.2) + R(-0.15, 0.15), eEl = line(phi) - R(0.0, 0.1);
+    if (style === 'part') ePhi = phi + Math.sign(Math.sin(phi) || 1) * front * R(0.7, 1.1);
+    if (style === 'slick' && Math.cos(phi) > -0.3) {
+      s = dirOf(phi, line(phi) + R(0.02, 0.12));
+      ePhi = p + Math.sign(p || 1) * R(1.7, 2.3); ePhi = Math.sign(ePhi) * Math.min(Math.abs(ePhi), Math.PI); eEl = R(-0.3, 0.1);
+    }
+    if (style === 'spiky') { const el = R(line(phi) + 0.15, 1.5); s = dirOf(phi, el); ePhi = phi + R(-0.2, 0.2); eEl = el - R(0.12, 0.25); }
+    const e = dirOf(ePhi, eEl), layer = R(0.0, 0.07) + 0.04 * (1 - Math.abs(eEl)) + (style === 'slick' ? 0.05 : 0), pts = [];
     const s1 = s.clone(), ang = s1.angleTo(e), axis = new V().crossVectors(s1, e).normalize();
     for (let i = 0; i <= K; i++) {
       const t = i / K, d = s1.clone().applyAxisAngle(axis, ang * t);
       pts.push(C.clone().add(surf(d).multiplyScalar(1 + layer + 0.05 * Math.sin(Math.PI * t))));
     }
     const last = pts[K], dir = last.clone().sub(pts[K - 1]).normalize(), out = last.clone().sub(C).setY(0).normalize();
-    if (hang && Math.cos(phi) < 0.55) {   // long hair falls straight down past the shoulders
+    if (style === 'spiky') {   // short piece that points up and out
+      const up = last.clone().sub(C).normalize().add(new V(0, 0.6, 0)).normalize(), len = R(0.25, 0.45);
+      pts.push(last.clone().addScaledVector(up, len * 0.5), last.clone().addScaledVector(up, len).addScaledVector(dir, 0.08));
+    } else if (hang && Math.cos(phi) < 0.55) {   // long hair falls straight down past the shoulders
       const len = hang * (0.7 + 0.3 * (1 - front)) * R(0.85, 1.1);
       for (let j = 1; j <= 5; j++) pts.push(last.clone().add(new V(0, -len * j / 5, 0)).addScaledVector(out, 0.04 * j + (j > 3 ? 0.03 * (j - 3) : 0)));
     } else {
       const tip = R(0.1, 0.22) * (1 - 0.5 * front), side = new V(Math.cos(phi), 0, -Math.sin(phi)).multiplyScalar(Math.sign(sweep) * front * 0.12);   // pointed tip flicks out (sideways on the fringe)
       pts.push(last.clone().addScaledVector(dir, tip * 0.5).addScaledVector(out, 0.02).addScaledVector(side, 0.5), last.clone().addScaledVector(dir, tip).addScaledVector(out, R(0.03, 0.08)).add(side));
     }
-    addLock(pts, R(0.17, 0.27), R(0.8, 1.15));
+    addLock(pts, style === 'spiky' ? R(0.2, 0.3) : R(0.17, 0.27), R(0.8, 1.15));
   }
   // under-cap so no scalp shows between clumps
   const cap = [], capN = [], capUV = [], capI = [], CP = 64, CE = 12;
@@ -349,7 +360,7 @@ export function makeR6(THREE, o) {
   const face = name => {
     if (name === cur) return; cur = name;
     hg.setTransform(1, 0, 0, 1, 0, 0); hg.fillStyle = skin; hg.fillRect(0, 0, HW, HH);
-    hg.setTransform(pxPer, 0, 0, -pxPer, HW / 2, HH * (1 - vAt(eyeY)));
+    hg.setTransform(pxPer * 0.78, 0, 0, -pxPer * 0.78, HW / 2, HH * (1 - vAt(eyeY)));   // features sized to the head
     hg.skin = skin; hg.strokeStyle = '#000'; hg.fillStyle = '#000'; hg.lineCap = 'round'; hg.lineJoin = 'round';
     FACES[name](hg); headTex.needsUpdate = true;
   };

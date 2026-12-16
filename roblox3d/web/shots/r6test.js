@@ -10,7 +10,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const easeOut = k => 1 - (1 - Math.min(Math.max(k, 0), 1)) ** 3;
 const backOut = k => (k = Math.min(Math.max(k, 0), 1), 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2);   // eases in with a small overshoot
 let me, leo, kids, capEl, sky, clouds;
-const SUN = [-0.62, 0.38, 0.69];   // late-afternoon sun, low and in front-left, for long soft shadows and warm faces
+const SUN = [-0.94, 0.09, -0.25];   // sunset: sun just above the horizon on the left, so the sky there glows and faces get warm side light
 
 export async function setup(ctx) {
   const { THREE, scene } = ctx;
@@ -23,18 +23,18 @@ export async function setup(ctx) {
   // realistic sun: physical sky (sun disc, haze), warm low sun, soft wide-penumbra shadows, gentle exposure
   const sunDir = new THREE.Vector3(...SUN).normalize(); ctx.sunDir = sunDir;
   sky = new Sky(); sky.scale.setScalar(500);
-  Object.assign(sky.material.uniforms, { turbidity: { value: 5 }, rayleigh: { value: 1.6 }, mieCoefficient: { value: 0.006 }, mieDirectionalG: { value: 0.86 } });
+  Object.assign(sky.material.uniforms, { turbidity: { value: 12 }, rayleigh: { value: 3.5 }, mieCoefficient: { value: 0.015 }, mieDirectionalG: { value: 0.92 } });
   sky.material.uniforms.sunPosition.value.copy(sunDir); scene.add(sky); scene.background = null;
   const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(100); sky2.material.uniforms = sky.material.uniforms; envScene.add(sky2);
-  scene.environment = new THREE.PMREMGenerator(ctx.renderer).fromScene(envScene).texture; scene.environmentIntensity = 0.42;
-  ctx.renderer.toneMappingExposure = 0.55;
+  scene.environment = new THREE.PMREMGenerator(ctx.renderer).fromScene(envScene).texture; scene.environmentIntensity = 0.5;
+  ctx.renderer.toneMappingExposure = 0.72;
   ctx.renderer.shadowMap.type = THREE.VSMShadowMap;
   scene.traverse(o => {
-    if (o.isHemisphereLight) { o.intensity = 0.45; o.color.set('#a9c8ff'); o.groundColor.set('#4d6b35'); }
-    if (o.isDirectionalLight) { o.intensity = 4.2; o.color.set('#ffdcb0'); Object.assign(o.shadow, { radius: 7, blurSamples: 20, bias: -0.0006, normalBias: 0.02 });
+    if (o.isHemisphereLight) { o.intensity = 0.4; o.color.set('#9a9cd8'); o.groundColor.set('#5a4a30'); }   // cool purple-blue fill from the evening sky
+    if (o.isDirectionalLight) { o.intensity = 4.6; o.color.set('#ff9a52'); Object.assign(o.shadow, { radius: 12, blurSamples: 20, bias: -0.0006, normalBias: 0.02 });
       Object.assign(o.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); o.shadow.camera.updateProjectionMatrix(); }
   });
-  scene.fog = new THREE.Fog('#b9cbe0', 60, 330);
+  scene.fog = new THREE.Fog('#d9a98a', 50, 320);
   // drifting clouds: a dome of soft noise clouds, lit from the sun side, grey underneath, fading at the horizon
   clouds = new THREE.Mesh(new THREE.SphereGeometry(450, 64, 32), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
@@ -52,8 +52,8 @@ export async function setup(ctx) {
         float lit = fbm(uv + normalize(sun.xz) * 0.09);
         float shade = clamp(0.62 + (d - lit) * 5.0, 0.35, 1.0);
         float glow = pow(max(dot(vDir, sun), 0.0), 6.0);
-        vec3 col = mix(vec3(0.42, 0.46, 0.55), vec3(1.25, 1.12, 0.98), shade) + glow * vec3(1.4, 1.0, 0.6) * (1.0 - cover * 0.6);
-        gl_FragColor = vec4(col * 1.6, cover * smoothstep(0.0, 0.22, vDir.y) * 0.95);
+        vec3 col = mix(vec3(0.32, 0.24, 0.36), vec3(1.4, 0.68, 0.38), shade) + glow * vec3(1.6, 0.7, 0.25) * (1.0 - cover * 0.5);   // orange tops, violet undersides
+        gl_FragColor = vec4(col, cover * smoothstep(0.0, 0.22, vDir.y) * 0.95);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -85,12 +85,12 @@ export async function setup(ctx) {
   const jeans = { color: '#2c446f' };
   me = makeR6(THREE, { seed: 11, skin: '#ebb88c', face: 'calm', hair: { color: '#4a3223', sweep: 0.6, locks: 160 },
     top: { color: '#c81e24', open: true, inner: '#141414', logo: true }, pants: jeans });
-  leo = makeR6(THREE, { seed: 23, skin: '#e8b489', face: 'smug', hair: { color: '#7f7c79', sweep: -0.55, locks: 160 },
+  leo = makeR6(THREE, { seed: 23, skin: '#e8b489', face: 'smug', hair: { color: '#c9a66b', style: 'slick', locks: 170 },
     top: { color: '#1c47c9', zip: true, inner: '#f2f2f2', print: true }, pants: { color: '#29406a' } });
   kids = [
-    makeR6(THREE, { seed: 31, skin: '#e8b98f', face: 'shock', hair: { color: '#2a1d16', sweep: 0.2, hang: 1.6, locks: 170 },
+    makeR6(THREE, { seed: 31, skin: '#e8b98f', face: 'shock', hair: { color: '#2a1d16', style: 'part', hang: 1.6, locks: 170 },
       top: { color: '#d8d2c2', pattern: 'stripes', stripe: '#2f2e2b' }, pants: { color: '#1f2a40' } }),
-    makeR6(THREE, { seed: 41, skin: '#c98e62', face: 'shock', hair: { color: '#141414', sweep: 0.3, locks: 150 },
+    makeR6(THREE, { seed: 41, skin: '#c98e62', face: 'shock', hair: { color: '#141414', style: 'spiky', locks: 130 },
       top: { color: '#8d8f94', pattern: 'plaid', inner: '#d9d9d9' }, pants: jeans }),
   ];
   for (const c of [me, leo, ...kids]) scene.add(c.root);
