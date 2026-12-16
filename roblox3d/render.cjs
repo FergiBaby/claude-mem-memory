@@ -20,7 +20,7 @@ const server = http.createServer((q, r) => {
     await page.waitForFunction(() => window.ready, null, { timeout: 60000 });
     fs.mkdirSync(path.dirname(out), { recursive: true });
     if (snap) { await page.evaluate(t => renderAt(t), +snap); await page.screenshot({ path: out.replace(/\.mp4$/, '.png') }); return console.log('snap:', out.replace(/\.mp4$/, '.png')); }
-    const frames = fs.mkdtempSync(path.join(require('os').tmpdir(), 'frames-'));
+    const frames = opt('frames') || fs.mkdtempSync(path.join(require('os').tmpdir(), 'frames-'));   // --frames dir --from a --to b: render part of the frames, no video (for parallel runs)
     const n = Math.round((await page.evaluate(() => window.duration)) * fps), au = await page.evaluate(() => window.audio);
     if (process.argv.includes('--check')) {   // step every frame, report clipping, record nothing
       const bad = {};
@@ -29,10 +29,12 @@ const server = http.createServer((q, r) => {
       if (Object.keys(bad).length) process.exitCode = 1; else console.log('no clipping in', n, 'frames');
       return;
     }
-    for (let i = 0; i < n; i++) {
+    const from = +(opt('from') || 0), to = Math.min(+(opt('to') || n), n);
+    for (let i = from; i < to; i++) {
       await page.evaluate(t => renderAt(t), i / fps);
       await page.screenshot({ path: path.join(frames, String(i).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 92 });
     }
+    if (opt('frames')) return console.log(`part done: frames ${from}-${to - 1}`);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(frames, '%05d.jpg'),
       ...(au ? ['-itsoffset', String(au.offset || 0), '-i', path.join(ROOT, au.file), '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-af', 'apad', '-shortest'] : []),
       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out]);
