@@ -64,10 +64,11 @@ def tree(x, y, s=1.0):
     bpy.context.object.data.materials.append(bark); bpy.ops.object.shade_smooth()
     if random.random() < 0.3:   # pine
         for k in range(4):
-            bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=(2.2 - k * 0.45) * s, radius2=0.1, depth=2.2 * s, location=(x, y, (3.0 + k * 1.25) * s))
+            bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=(1.6 - k * 0.33) * s, radius2=0.1, depth=2.2 * s, location=(x, y, (3.0 + k * 1.25) * s))
             o = bpy.context.object; o.name = "Leaf"
             o.data.materials.append(mat(random.choice(["#2f6b3a", "#356f3c"]), 0.85)); bpy.ops.object.shade_smooth()
         return
+    s *= 0.72   # leafy crown is wider than a pine: keep it clear of the porch and walls
     for k in range(2):   # two branches reaching into the crown
         bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.14 * s, depth=1.8 * s, location=(x + (0.5 if k else -0.5) * s, y, 3.6 * s), rotation=(0, 0.6 if k else -0.6, 0))
         bpy.context.object.data.materials.append(bark)
@@ -219,7 +220,7 @@ for i, cy in enumerate(range(-90, 60, 15)):
         cx = s * 15.2   # front wall 11.7 from the road centre: a small front yard, like the references
         house(cx, cy + (4 if s > 0 else 0), s, random.choice(walls), random.choice(roofs), random.choice(doors),
               random.choice(["#2f4a6b", "#3a5a3a", "#5a2f2f", "#ffffff"]))
-        tree(s * 10.5, cy + 7, random.uniform(0.85, 1.15))
+        tree(s * 9.8, cy + 7.5, random.uniform(0.85, 1.0))   # small front-yard tree, clear of the porch roof and walls
         fence(s * 9.0, s * 11.3, cy - 3)
         driveway(s * 19, cy + (11.5 if s > 0 else 9.5))
         if i % 2:

@@ -63,7 +63,7 @@ function denim(g, W, H, face, inner, o) {
   g.lineWidth = 1;
   for (let i = -H; i < W; i += 3) { g.strokeStyle = 'rgba(255,255,255,0.05)'; g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke(); }
   for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(255,255,255,${0.03 + rnd() * 0.07})`; const x = rnd() * W; g.fillRect(x, rnd() * H, 1, 6 + rnd() * 40); }
-  speckle(g, W, H, 5000, 0.18);
+  speckle(g, W, H, 3000, 0.09);
   const inX = inner === 'left' ? 0 : W, sgn = inner === 'left' ? 1 : -1;
   if (front) {  // whiskers from the crotch, knee creases
     for (let i = 0; i < 5; i++) { const y = H * (0.18 + i * 0.035); crease(g, [[inX, y], [inX + sgn * W * 0.25, y - 6], [inX + sgn * W * (0.45 + rnd() * 0.15), y - 14 + rnd() * 6]], 5, -0.5, 3); }
@@ -106,8 +106,8 @@ function top(g, W, H, part, face, o) {
     for (let y = 0; y < H; y += s) { g.fillStyle = 'rgba(30,30,35,0.4)'; g.fillRect(0, y, W, s * 0.35); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, y + s * 0.6, W, 3); }
   }
   if (o.pattern === 'stripes') for (let y = 0; y < H; y += 54) { g.fillStyle = o.stripe || '#3b3a36'; g.fillRect(0, y, W, 27); }
-  blobs(g, W, H, 26, o.dye ?? 0.35, 0.18, W * 0.35);           // uneven dyed look
-  speckle(g, W, H, W * H / 25, 0.14);
+  blobs(g, W, H, 8, 0.1, 0.08, W * 0.6);           // very soft, even colour variation (clean, no dirty spots)
+  speckle(g, W, H, W * H / 40, 0.06);
   if (o.pattern === 'stripes' || o.pattern === 'plaid') for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.12})`; g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 6, 1); }  // fuzzy knit
   if (face === 'top' || face === 'bottom') {
     if (part === 'torso' && face === 'top') { g.fillStyle = o.inner || '#111'; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.2, H * 0.3, 0, 0, 7); g.fill(); g.strokeStyle = shade(c, 0.6); g.lineWidth = 12; g.stroke(); }
@@ -170,16 +170,16 @@ const FACES = {
   calm(g, o) { dotEyes(g); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.12, 0.12, -2.4, -0.7); g.stroke(); },
   neutral(g, o) { dotEyes(g); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.moveTo(-0.09, -0.24); g.lineTo(0.09, -0.24); g.stroke(); },
   smile(g, o) { dotEyes(g); if (o) return grinShape(g, 0.13, 0.13); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.1, 0.15, -2.5, -0.64); g.stroke(); },
-  grin(g, o) { dotEyes(g); grinShape(g, 0.19, o ? 0.2 : 0.15); },
+  grin(g, o) { dotEyes(g); grinShape(g, 0.22, o ? 0.22 : 0.17); },
   determined(g, o) { dotEyes(g); brows(g, 0.05); if (o) return talk(g); g.lineWidth = 0.035; g.beginPath(); g.moveTo(-0.1, -0.24); g.quadraticCurveTo(0.03, -0.27, 0.12, -0.2); g.stroke(); },
-  angry(g, o) { dotEyes(g); brows(g, 0.09); if (o) return talk(g, 0.11); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.34, 0.13, 0.65, 2.5); g.stroke(); },
-  worried(g, o) { dotEyes(g); brows(g, -0.06); if (o) return talk(g); g.lineWidth = 0.032; g.beginPath(); g.moveTo(-0.1, -0.24); g.bezierCurveTo(-0.04, -0.2, 0.0, -0.28, 0.05, -0.24); g.quadraticCurveTo(0.08, -0.21, 0.11, -0.25); g.stroke(); },
+  angry(g, o) { dotEyes(g); brows(g, 0.13); if (o) return talk(g, 0.13); g.lineWidth = 0.035; g.beginPath(); g.arc(0, -0.34, 0.13, 0.65, 2.5); g.stroke(); },
+  worried(g, o) { dotEyes(g); brows(g, -0.1); sweat(g); if (o) return talk(g); g.lineWidth = 0.032; g.beginPath(); g.moveTo(-0.1, -0.24); g.bezierCurveTo(-0.04, -0.2, 0.0, -0.28, 0.05, -0.24); g.quadraticCurveTo(0.08, -0.21, 0.11, -0.25); g.stroke(); },
   scared(g, o) {
     for (const s of [-1, 1]) {
-      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.15, 0.05, 0.075, 0.085, 0, 0, 7); g.fill(); g.lineWidth = 0.03; g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.15, 0.05, 0.09, 0.105, 0, 0, 7); g.fill(); g.lineWidth = 0.03; g.stroke();
       g.fillStyle = '#000'; g.beginPath(); g.arc(s * 0.15, 0.04, 0.022, 0, 7); g.fill();
     }
-    brows(g, -0.07); g.fillStyle = '#0b0b0b'; g.beginPath(); g.ellipse(0, -0.25, 0.05, o ? 0.075 : 0.045, 0, 0, 7); g.fill();
+    brows(g, -0.11); sweat(g); g.fillStyle = '#0b0b0b'; g.beginPath(); g.ellipse(0, -0.26, 0.065, o ? 0.095 : 0.065, 0, 0, 7); g.fill();
   },
   blank() {},
   smug(g) {
@@ -204,13 +204,15 @@ const FACES = {
   },
   shock(g) {
     for (const s of [-1, 1]) {
-      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.17, 0.06, 0.12, 0.13, s * 0.15, 0, 7); g.fill(); g.lineWidth = 0.045; g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(s * 0.17, 0.07, 0.135, 0.15, s * 0.15, 0, 7); g.fill(); g.lineWidth = 0.045; g.stroke();
       g.fillStyle = '#000'; g.beginPath(); g.arc(s * 0.16, 0.05, 0.026, 0, 7); g.fill();
     }
-    mouthOpen(g, 0.03, -0.25, 0.1, 0.11, -0.25);
+    mouthOpen(g, 0.03, -0.27, 0.12, 0.14, -0.25);
   },
 };
 FACES.shocked = FACES.shock;
+// sweat drop on the side of the forehead
+function sweat(g) { g.save(); g.fillStyle = '#8fd3ff'; g.strokeStyle = '#2b6f9e'; g.lineWidth = 0.012; g.beginPath(); g.moveTo(0.3, 0.27); g.lineTo(0.3 + 0.03 * Math.cos(0.5), 0.13 + 0.03 * Math.sin(0.5)); g.arc(0.3, 0.13, 0.03, 0.5, Math.PI - 0.5, true); g.closePath(); g.fill(); g.stroke(); g.restore(); }
 function brows(g, k) { g.lineWidth = 0.035; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 0.07, 0.17 - k); g.lineTo(s * 0.22, 0.17 + k); g.stroke(); } }   // k > 0 angry, k < 0 worried
 function talk(g, w = 0.085) { mouthOpen(g, 0, -0.25, w, 0.075); }
 function grinShape(g, w, h) {                            // wide open grin with a row of top teeth
@@ -305,6 +307,10 @@ function hair(THREE, o) {
   }
   for (let i = 0; i < CP; i++) for (let j = 0; j < CE; j++) { const a = i * (CE + 1) + j, b = a + CE + 1; capI.push(a, a + 1, b, a + 1, b + 1, b); }
   const map = strandTex(THREE);
+  // a degenerate clump can produce NaN, which turns into a black box after the glow/blur passes: replace with safe values
+  const bad = pos.reduce((n, v) => n + !Number.isFinite(v), 0) + nor.reduce((n, v) => n + !Number.isFinite(v), 0);
+  for (let i = 0; i < pos.length; i++) { if (!Number.isFinite(pos[i])) pos[i] = i % 3 === 1 ? C.y : 0; if (!Number.isFinite(nor[i])) nor[i] = i % 3 === 1 ? 1 : 0; }
+  if (bad) console.log('hair: fixed', bad, 'bad values');
   const g1 = new THREE.BufferGeometry();
   g1.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g1.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g1.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g1.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g1.setIndex(idx);
@@ -312,7 +318,7 @@ function hair(THREE, o) {
   g2.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(capN, 3));
   g2.setAttribute('uv', new THREE.Float32BufferAttribute(capUV, 2)); g2.setIndex(capI);
   const m1 = new THREE.MeshPhysicalMaterial({ color: o.color, map, roughness: 0.42, vertexColors: true, side: THREE.DoubleSide,
-    anisotropy: 0.8, anisotropyRotation: Math.PI / 2, sheen: 0.5, sheenRoughness: 0.45, sheenColor: shade(o.color, 1.6) });   // stretched highlight along the strands
+    sheen: 0.5, sheenRoughness: 0.45, sheenColor: shade(o.color, 1.6) });   // stretched highlight along the strands
   const m2 = new THREE.MeshStandardMaterial({ color: shade(o.color, style === 'buzz' ? 0.85 : 0.55), map, roughness: 0.7 });
   const grp = new THREE.Group(); const a = new THREE.Mesh(g1, m1), b = new THREE.Mesh(g2, m2);
   a.castShadow = b.castShadow = true; grp.add(a, b); return grp;
@@ -324,7 +330,7 @@ function boxTex(THREE, w, h, d, paint) {    // one canvas per face: order +x, -x
   return faces.map(([f, fw, fh]) => {
     const [c, g] = canvas(fw * P, fh * P); paint(g, c.width, c.height, f);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, bumpMap: t, bumpScale: 1.6 });   // seams, ribs and folds catch the light
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, bumpMap: t, bumpScale: 0.6 });   // seams, ribs and folds catch the light
   });
 }
 function part(THREE, w, h, d, mats, r = 0.06) { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mats); m.castShadow = m.receiveShadow = true; return m; }
@@ -337,7 +343,8 @@ export function makeR6(THREE, o) {
     const [c, g] = canvas(256, 256), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-    m.name = 'contact'; m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.renderOrder = -1; root.add(m);
+    m.name = 'contact'; m.userData.decal = true;   // not a body part for the clipping check
+     m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.renderOrder = -1; root.add(m);
   }
   // torso (the top layer is the body: jackets hang a little lower over the jeans)
   const torso = part(THREE, 2.1, 2.1, 1.1, boxTex(THREE, 2.1, 2.1, 1.1, (g, W, H, f) => top(g, W, H, 'torso', f, o.top)), 0.08);
@@ -393,32 +400,68 @@ export function makeR6(THREE, o) {
   face(o.face || 'calm');
   const rig = { root, torso: upper, head, armL, armR, legL, legR, face, gestures: 1, who: '' };
   // rest(): every joint back to neutral (call each frame, then pose on top)
-  rig.rest = () => { for (const k of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) rig[k].rotation.set(0, 0, 0); upper.position.y = 2; upper.scale.set(1, 1, 1); };
-  // act(face, t, words): expression, mouth opening on this character's own words (rig.who), talking gestures
+  const contact = root.getObjectByName('contact');
+  rig.rest = () => { for (const k of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) rig[k].rotation.set(0, 0, 0); upper.position.y = 2; upper.scale.set(1, 1, 1); head.scale.set(1, 1, 1); contact.position.y = 0.015; };
+  const hop = h => { root.position.y += h; contact.position.y -= h / root.scale.y; };   // lift the body, keep its shadow on the floor
+  // big cartoon body language per expression, weighted by k (0..1) so a new pose blends in over the old one
+  const pose = (name, k, t) => {
+    if (k <= 0) return;
+    const tr = Math.sin(t * 47) * 0.035;   // tremble
+    switch (name) {
+      case 'angry': upper.rotation.x += 0.2 * k; head.rotation.x -= 0.12 * k; armL.rotation.z += 0.3 * k; armR.rotation.z -= 0.3 * k; armL.rotation.x -= 0.25 * k; armR.rotation.x -= 0.25 * k; head.rotation.y += 0.08 * k * Math.sin(t * 9); break;
+      case 'shout': upper.rotation.x += 0.24 * k; head.rotation.x -= 0.2 * k; armL.rotation.set(armL.rotation.x + 0.5 * k, 0, 0.45 * k); armR.rotation.set(armR.rotation.x + 0.5 * k, 0, -0.45 * k); break;
+      case 'scared': upper.position.y -= 0.18 * k; upper.rotation.x += 0.1 * k; upper.rotation.z += tr * k; head.rotation.z -= tr * k;
+        armL.rotation.x -= 1.5 * k; armR.rotation.x -= 1.5 * k; armL.rotation.z -= 0.22 * k; armR.rotation.z += 0.22 * k;
+        legL.rotation.z += 0.08 * k; legR.rotation.z -= 0.08 * k; break;
+      case 'shock': case 'shocked': upper.rotation.x -= 0.22 * k; head.rotation.x -= 0.15 * k; upper.rotation.z += tr * 0.6 * k;
+        armL.rotation.x -= 2.6 * k; armR.rotation.x -= 2.6 * k; armL.rotation.z += 0.35 * k; armR.rotation.z -= 0.35 * k; break;
+      case 'grin': k *= rig.gestures; hop(0.12 * k * Math.abs(Math.sin(t * 6.5))); upper.rotation.z += 0.05 * k * Math.sin(t * 6.5); head.rotation.z -= 0.08 * k * Math.sin(t * 6.5); break;
+      case 'smile': head.rotation.z += 0.08 * k * Math.sin(t * 2.5); upper.rotation.z += 0.03 * k * Math.sin(t * 2.5); break;
+      case 'worried': head.rotation.z += 0.18 * k; head.rotation.x += 0.1 * k; upper.rotation.x += 0.08 * k;
+        armL.rotation.x -= 0.75 * k; armR.rotation.x -= 0.75 * k; armL.rotation.z -= 0.28 * k; armR.rotation.z += 0.28 * k; break;
+      case 'determined': upper.rotation.x -= 0.08 * k; head.rotation.x += 0.05 * k; armR.rotation.x -= 1.1 * k; armR.rotation.z += 0.2 * k; armL.rotation.z += 0.18 * k; break;
+      case 'smug': upper.rotation.x -= 0.1 * k; head.rotation.z += 0.15 * k; head.rotation.x -= 0.08 * k; armL.rotation.z += 0.12 * k; armR.rotation.z -= 0.12 * k; break;
+    }
+  };
+  // act(face, t, words): expression + body pose, a pop when the expression changes, mouth on this character's own words (rig.who), talking gestures
   const sd = (o.seed || 7) * 1.37;
+  let lastName = '', prevName = '', changeT = -9, lastT = -9;
   rig.act = (name, t, words = []) => {
+    if (name !== lastName) {   // only pop when frames run on; a render part starting mid-shot just takes the pose
+      const live = t - lastT > 0 && t - lastT < 0.1;
+      prevName = live ? lastName : ''; changeT = live ? t : -9; lastName = name;
+    }
+    lastT = t;
     let flap = 0, d = 9;
     for (const w of words) if (w.who === rig.who) {
       d = Math.min(d, t < w.s ? w.s - t : t > w.e ? t - w.e : 0);
       if (t >= w.s && t <= w.e) { const n = Math.max(1, Math.round(w.w.replace(/[^a-z]/gi, '').length / 3)); flap = Math.abs(Math.sin(Math.PI * n * (t - w.s) / Math.max(w.e - w.s, 0.05))); }
     }
     face(name, flap > 0.35 ? 1 : 0);
+    const u = Math.min(1, (t - changeT) / 0.3), e = 1 - (1 - u) ** 3;   // blend into the new pose
+    const pop = u < 1 ? Math.sin(u * Math.PI) : 0;                     // squash-and-stretch pop
+    head.scale.set(1 + 0.12 * pop, 1 + 0.18 * pop, 1 + 0.12 * pop);
+    if (pop && /shock|scared/.test(name)) hop(0.45 * pop);              // jump-scare
+    pose(prevName, 1 - e, t); pose(name, e, t);
     const b = Math.sin(t * 2.2 + sd);   // breathing, always
-    upper.scale.y = 1 + 0.006 * b; rig.head.rotation.x += 0.015 * b;
+    upper.scale.y = 1 + 0.01 * b; rig.head.rotation.x += 0.02 * b;
     const env = Math.max(0, 1 - d / 0.4) ** 2 * rig.gestures;   // talking gestures ease in and out around each line
     if (!env) return;
-    rig.head.rotation.x += env * 0.07 * Math.sin(t * 8.5);
-    rig.head.rotation.y += env * 0.09 * Math.sin(t * 1.9 + sd);
-    upper.rotation.y += env * 0.05 * Math.sin(t * 1.4 + sd);
-    armR.rotation.x -= env * (0.55 + 0.35 * Math.sin(t * 3.3 + sd));
-    armR.rotation.z -= env * 0.12 * (1 + Math.sin(t * 2.1));
-    armL.rotation.x -= env * 0.18 * (1 + Math.sin(t * 2.7 + sd));
+    rig.head.rotation.x += env * 0.11 * Math.sin(t * 8.5);
+    rig.head.rotation.y += env * 0.16 * Math.sin(t * 1.9 + sd);
+    upper.rotation.y += env * 0.1 * Math.sin(t * 1.4 + sd);
+    upper.rotation.x += env * 0.04 * Math.sin(t * 4.2 + sd);
+    armR.rotation.x -= env * (0.8 + 0.55 * Math.sin(t * 3.3 + sd));
+    armR.rotation.z -= env * 0.2 * (1 + Math.sin(t * 2.1));
+    armL.rotation.x -= env * 0.35 * (1 + Math.sin(t * 2.7 + sd));
+    armL.rotation.z += env * 0.1 * (1 + Math.sin(t * 1.7));
   };
-  // walk(phase, amount): legs and arms swing, body bobs
+  // walk(phase, amount): legs and arms swing, body bobs and sways
   rig.walk = (phase, amt = 1) => {
-    const w = Math.sin(phase) * 0.6 * amt;
-    legL.rotation.x = w; legR.rotation.x = -w; armL.rotation.x = -w * 0.8; armR.rotation.x = w * 0.8;
-    root.position.y += Math.abs(Math.cos(phase)) * 0.1 * amt;   // callers set the position each frame first
+    const w = Math.sin(phase) * 0.8 * amt;
+    legL.rotation.x = w; legR.rotation.x = -w; armL.rotation.x = -w * 0.9; armR.rotation.x = w * 0.9;
+    upper.rotation.y += Math.sin(phase) * 0.08 * amt; upper.rotation.z += Math.sin(phase) * 0.03 * amt;
+    hop(Math.abs(Math.cos(phase)) * 0.16 * amt);   // callers set the position each frame first
   };
   return rig;
 }

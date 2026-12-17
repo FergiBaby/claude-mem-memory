@@ -387,7 +387,7 @@ function alive(t) {
   for (const o of leaves) { o.rotation.z = 0.03 * Math.sin(t * 1.3 + o.position.x); o.rotation.x = 0.02 * Math.sin(t * 1.7 + o.position.z); }
   for (const o of movers) o.position.z = o.userData.z0 + ((t * 9) % 260) - 130;   // loops along the road every ~29 s
 }
-const ctx = { THREE, scene, camera, renderer, ao, load, character, caption, captionWords, look, aimSun, dof };
+const ctx = { THREE, scene, camera, renderer, ao, chars, load, character, caption, captionWords, look, aimSun, dof };
 look('day');
 const shot = await import(new URLSearchParams(location.search).get('shot'));
 await shot.setup(ctx);

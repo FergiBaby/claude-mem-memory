@@ -46,7 +46,7 @@ export async function setup(ctx) {
   CAST.dad.seed = 3; Object.values(CAST).forEach((c, i) => (c.seed ??= 11 + i * 12));
   for (const [n, c] of Object.entries(CAST)) {
     const r = makeR6(THREE, { ...c, face: 'smile' }); r.root.scale.setScalar(c.s); scene.add(r.root);
-    r.who = n; rig[n] = r;
+    r.who = n; rig[n] = r; ctx.chars.push(r.root);   // included in the clipping check (render.cjs --check)
     if (c.faceless) { const act = r.act; r.act = (f, t, w) => act('blank', t, w); }
   }
   ctx.ao.enabled = false;   // the ambient-occlusion pass draws dark boxes between these blocky bodies
@@ -136,6 +136,7 @@ function lights(night, { glow = 0, under = false, doorOpen = 0 } = {}) {
   redLight.intensity = glow;
   underGlow.visible = under;
   door.rotation.y = doorOpen;
+  door.traverse(o => { if (o.isMesh) { o.material.emissive.set('#ffc21a'); o.material.emissiveIntensity = night ? 0.09 : 0; } });   // keeps the yellow door yellow in moonlight
 }
 
 // ---- the shots ----
@@ -147,7 +148,7 @@ const SHOTS = [
     const walked = 3.4 * t, z0 = -40 + walked;
     rows.forEach((pair, row) => pair.forEach((n, side) => {
       const r = rig[n]; r.root.position.set(side ? 19.6 : 15.0, PAVE, z0 - row * 4.6); r.root.rotation.y = 0;
-      r.walk(walked / STRIDE * Math.PI * 2 + row + side * 0.5, 1); r.act(n === 'tyler' ? 'grin' : n === 'max' || n === 'sam' ? 'grin' : 'smile', t, WORDS);
+      r.gestures = 0.3; r.walk(walked / STRIDE * Math.PI * 2 + row + side * 0.5, 1); r.act(n === 'tyler' ? 'grin' : n === 'max' || n === 'sam' ? 'grin' : 'smile', t, WORDS);
     }));
     const k = ease(lt / len);
     cam(ctx, [lerp(8, 12, k), lerp(26, 8, k), z0 + lerp(22, 9, k)], [17.3, lerp(1, 3.5, k), z0 - 5], lerp(60, 50, k), null, 0.08);
@@ -163,7 +164,8 @@ const SHOTS = [
   { t: () => at(2), go(ctx, t, lt, len) {
     setMood(ctx, 'day'); show(['dad', 'tyler', 'lily', 'max', 'kid']); lights(false);
     place('dad', 0, -5.5).act('angry', t, WORDS);
-    rig.dad.armR.rotation.x = -1.45; rig.dad.armR.rotation.z = 0.15 * Math.sin(t * 12);   // finger wag
+    rig.dad.armR.rotation.x = -1.55; rig.dad.armR.rotation.z = 0.32 * Math.sin(t * 14);   // finger wag
+    rig.dad.armL.rotation.set(-0.3, 0, 0.5);   // other hand on hip
     [['tyler', -3.0, 2.2], ['lily', 1.4, 2.8], ['max', 5.8, 2.2], ['kid', -7.4, 2.8]].forEach(([n, x, z]) => place(n, x, z, Math.PI).act('worried', t, WORDS));
     const k = ease(lt / len);
     cam(ctx, room(lerp(2.6, 1.6, k), 6.2, 11), room(0, 4.6, -5.5), 36, 16.5, 0.4);
@@ -185,6 +187,7 @@ const SHOTS = [
   { t: () => at(5), go(ctx, t, lt, len) {
     setMood(ctx, 'day'); show(['max', 'tyler']); lights(false);
     place('max', 2.2, 0, -0.85).act('grin', t, WORDS);
+    rig.max.armR.rotation.x = -1.5; rig.max.armR.rotation.z = -0.1;   // points right at Tyler
     place('tyler', -2.2, 0, 0.85).act('worried', t, WORDS);
     const k = ease(lt / len);
     cam(ctx, room(0.3, 4.6, lerp(15.5, 13.5, k)), room(0, 3.4, 0), 48, null, 0.2);
@@ -193,8 +196,9 @@ const SHOTS = [
   { t: () => at(6), go(ctx, t, lt, len) {
     setMood(ctx, 'day'); show(['tyler']); lights(false);
     place('tyler', 0, 0, 0.2).act('determined', t, WORDS);
+    rig.tyler.armR.rotation.x = -2.85 - 0.3 * Math.abs(Math.sin(t * 7)); rig.tyler.armR.rotation.z = 0.12;   // fist pump
     const k = ease(lt / len);
-    cam(ctx, room(0.6, 4.0, lerp(5.4, 4.4, k)), room(0, 3.95, 0), 30, null, 0.6);
+    cam(ctx, room(0.8, 4.0, lerp(10.0, 9.0, k)), room(0, 3.8, 0), 38, null, 0.6);   // wide enough to see the fist pump
   } },
   // 8. Midnight: the empty room, slow push towards the door
   { t: () => at(7), go(ctx, t, lt, len) {
@@ -227,7 +231,6 @@ const SHOTS = [
     setMood(ctx, 'night'); show(['tyler']); const k = ease(lt / len);
     lights(true, { glow: lerp(30, 90, k), under: true, doorOpen: 1.2 * ease(lt / 1.3) });
     place('tyler', 0.6, -7.8, Math.PI).act('shocked', t, WORDS);
-    rig.tyler.armR.rotation.x = -1.0;
     cam(ctx, room(1.6, 4.5, -12.2), room(0.6, 3.7, -7.8), lerp(46, 40, k), null, 0.2);
   } },
   // 14. "That was Dad's voice." — Tyler, close, red light on his face
@@ -241,8 +244,8 @@ const SHOTS = [
   { t: () => at(14), go(ctx, t, lt, len) {
     setMood(ctx, 'night'); show(['tyler', 'dad']); lights(true, { glow: 80, under: true, doorOpen: 1.2 });
     const turn = ease((t - line(14)[5].s + 0.1) / 0.45);   // turns round on "behind"
-    place('tyler', 0.6, -7.8, Math.PI * (1 - turn)).act(turn > 0.5 ? 'shocked' : 'scared', t, WORDS);
-    place('dad', 0.6, -4.6, Math.PI).act('neutral', t, WORDS);
+    place('tyler', 0.6, -7.5, Math.PI * (1 - turn)).act(turn > 0.5 ? 'shocked' : 'scared', t, WORDS);
+    place('dad', 0.6, -4.0, Math.PI).act('neutral', t, WORDS);
     const k = ease(lt / len);
     cam(ctx, room(lerp(9.6, 8.8, k), 4.6, -6.2), room(0.6, 4.0, -6.2), 62, null, 0.15);
   } },
@@ -262,7 +265,7 @@ function lineup(ctx, t, lt, len, turn) {
   for (const [n, [x, z]] of Object.entries(spots)) {
     const r = place(n, x, z, 0);
     r.act(n === 'jayden' ? 'neutral' : turn ? 'worried' : n === 'max' ? 'smile' : 'neutral', t, WORDS);
-    if (turn && n !== 'jayden') r.head.rotation.y += (x < 0 ? 0.55 : -0.55) * ease((lt - 0.2) / 0.4);
+    if (turn && n !== 'jayden') r.head.rotation.y += (x < 0 ? 0.8 : -0.8) * ease((lt - 0.2) / 0.3); r.torso.rotation.y += (x < 0 ? 0.25 : -0.25) * ease((lt - 0.2) / 0.3);
   }
   const k = ease(lt / len);
   if (!turn) cam(ctx, room(lerp(-7, 7, k), 4.8, 12.5), room(lerp(-4, 4, k), 3.6, -1), 36, 13.5, 0.15);
